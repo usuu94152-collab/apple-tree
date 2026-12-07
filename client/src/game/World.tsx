@@ -27,6 +27,7 @@ import { stationStage } from "../three/stationStage";
 import { subwayStage } from "../three/subway";
 import { spaceportStage } from "../three/spaceport";
 import { cablecarStage } from "../three/cablecar";
+import { busStage } from "../three/busstop";
 
 type State =
   | "arriving"
@@ -182,7 +183,9 @@ export function World({
           ? spaceportStage()
           : stageId === "cablecar"
             ? cablecarStage()
-            : stationStage();
+            : stageId === "busstop"
+              ? busStage()
+              : stationStage();
     // Only the train and its riders are cut at the tunnel mouths, so the rest of the scene stays whole.
     renderer.localClippingEnabled = !!stage.clip;
     const clipObject = (o: THREE.Object3D) => {
@@ -1290,7 +1293,9 @@ export function World({
             ? "블록 친구들이 우주선을 타는 우주기지"
             : stageId === "cablecar"
               ? "블록 친구들이 케이블카를 타는 단풍산"
-              : "블록 친구들이 기차를 타는 기차역"
+              : stageId === "busstop"
+                ? "블록 친구들이 버스를 타는 벚꽃길 정류장"
+                : "블록 친구들이 기차를 타는 기차역"
       }
     />
   );

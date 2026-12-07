@@ -12,6 +12,7 @@ export const stageNames: Record<StageId, string> = {
   subway: "🚇 지하철역",
   spaceport: "🚀 우주기지",
   cablecar: "🚡 케이블카",
+  busstop: "🚌 버스정류장",
 };
 
 export interface Path {

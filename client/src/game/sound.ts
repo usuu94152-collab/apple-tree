@@ -153,6 +153,22 @@ export function play(kind = "pop") {
           tone(a, "triangle", f, f * 1.15, now + i * 0.09, 0.07, 0.05),
         );
         break;
+      case "busHorn":
+        for (const t of [0, 0.22]) {
+          tone(a, "square", 523, 520, now + t, 0.16, 0.035);
+          tone(a, "square", 659, 655, now + t, 0.16, 0.03);
+        }
+        break;
+      case "busDoor":
+        hiss(a, now, 0.5, 0.08);
+        break;
+      case "busGo":
+        hiss(a, now, 0.35, 0.06);
+        tone(a, "sawtooth", 70, 140, now + 0.3, 1.0, 0.035);
+        break;
+      case "engine":
+        tone(a, "sawtooth", 65, 70, now, 0.5, 0.015);
+        break;
       case "metroHorn":
         tone(a, "triangle", 523, 520, now, 0.35, 0.06);
         tone(a, "triangle", 659, 655, now, 0.35, 0.05);
