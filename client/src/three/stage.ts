@@ -11,6 +11,7 @@ export const stageNames: Record<StageId, string> = {
   station: "🚂 기차역",
   subway: "🚇 지하철역",
   spaceport: "🚀 우주기지",
+  cablecar: "🚡 케이블카",
 };
 
 export interface Path {
@@ -53,6 +54,8 @@ export interface Stage {
   dwell?: number;
   /** Cruising speed (default 8). */
   speed?: number;
+  /** A tap the stage wants for itself (an easter egg); true if handled. */
+  tap?: (ray: THREE.Raycaster) => boolean;
   /** Shown to screen readers. */
   ariaLabel?: string;
   buildTrain: () => { vehicles: Vehicle[]; gap: number };

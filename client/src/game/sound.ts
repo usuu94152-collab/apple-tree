@@ -141,6 +141,18 @@ export function play(kind = "pop") {
       case "hum":
         tone(a, "sine", 110, 118, now, 0.6, 0.025);
         break;
+      case "clunk":
+        tone(a, "square", 90, 60, now, 0.12, 0.06);
+        tone(a, "sine", 180, 240, now + 0.15, 1.2, 0.03);
+        break;
+      case "whir":
+        tone(a, "sine", 140, 150, now, 0.7, 0.02);
+        break;
+      case "squeak":
+        [1800, 2300, 1900].forEach((f, i) =>
+          tone(a, "triangle", f, f * 1.15, now + i * 0.09, 0.07, 0.05),
+        );
+        break;
       case "metroHorn":
         tone(a, "triangle", 523, 520, now, 0.35, 0.06);
         tone(a, "triangle", 659, 655, now, 0.35, 0.05);

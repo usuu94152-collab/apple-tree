@@ -3,7 +3,7 @@
 // a carousel waltz for the outdoor station and a bouncy march for the subway.
 import { audio } from "./sound";
 
-type Chord = "C" | "F" | "G7" | "Am" | "Dm" | "E7" | "D7";
+type Chord = "C" | "F" | "G" | "G7" | "Am" | "Dm" | "E7" | "D7";
 interface Tune {
   bpm: number;
   /** Beats per bar: 3 = waltz (oom-pah-pah), 4 = march (oom-pah). */
@@ -20,6 +20,7 @@ interface Note {
 }
 
 const CHORDS: Record<Chord, string[]> = {
+  G: ["G", "B", "D"],
   C: ["C", "E", "G"],
   F: ["F", "A", "C"],
   G7: ["G", "B", "D", "F"],
@@ -347,7 +348,74 @@ const space: Tune = {
   ],
 };
 
-export const tunes = { station: waltz, subway: march, spaceport: space };
+/** Autumn hike: an easy-going mountain ländler with little yodel leaps. */
+const autumn: Tune = {
+  bpm: 138,
+  meter: 3,
+  chords: [
+    "G",
+    "G",
+    "D7",
+    "D7",
+    "D7",
+    "D7",
+    "G",
+    "G",
+    "C",
+    "C",
+    "G",
+    "G",
+    "D7",
+    "D7",
+    "G",
+    "G",
+  ] as Chord[],
+  melody: [
+    ["D5", 1],
+    ["G5", 1],
+    ["B5", 1],
+    ["D6", 2],
+    ["B5", 1],
+    ["A5", 1],
+    ["F#5", 1],
+    ["A5", 1],
+    ["D5", 3],
+    ["C5", 1],
+    ["D5", 1],
+    ["F#5", 1],
+    ["A5", 2],
+    ["C6", 1],
+    ["B5", 1],
+    ["A5", 1],
+    ["B5", 1],
+    ["G5", 3],
+    ["E5", 1],
+    ["G5", 1],
+    ["C6", 1],
+    ["E6", 2],
+    ["C6", 1],
+    ["B5", 1],
+    ["G5", 1],
+    ["D5", 1],
+    ["G5", 2],
+    ["B5", 1],
+    ["A5", 1],
+    ["B5", 1],
+    ["C6", 1],
+    ["A5", 1],
+    ["F#5", 1],
+    ["D5", 1],
+    ["G5", 3],
+    ["-", 3],
+  ],
+};
+
+export const tunes = {
+  station: waltz,
+  subway: march,
+  spaceport: space,
+  cablecar: autumn,
+};
 export type TuneId = keyof typeof tunes;
 
 /** Turn a tune into timed notes for one pass (beats from the start). */
