@@ -7,6 +7,7 @@ export const stageIds = [
   "cablecar",
   "busstop",
   "themepark",
+  "winter",
 ] as const;
 export type StageId = (typeof stageIds)[number];
 export type ObjectType = (typeof objectTypes)[number];
@@ -109,6 +110,12 @@ export interface Reply {
   artworks?: Artwork[];
   displayed?: boolean;
   stage?: StageId;
+  policy?: StagePolicy;
 }
 export const MAX_OBJECTS = 30;
 export const MAX_IMAGE_BYTES = 400_000;
+
+export const policies = ["all", "tv", "locked"] as const;
+export type StagePolicy = (typeof policies)[number];
+export const actions = ["find", "wave", "dance", "heart"] as const;
+export type FriendAction = (typeof actions)[number];

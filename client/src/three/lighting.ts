@@ -11,6 +11,7 @@ const rim: Record<StageId, [string, number]> = {
   spaceport: ["#93caff", 0.88],
   cablecar: ["#ffe1af", 0.68],
   busstop: ["#ffdeea", 0.62],
+  winter: ["#b6dfff", 0.62],
   themepark: ["#ffb178", 0.95],
 };
 
@@ -50,8 +51,13 @@ export function platformShadows(scene: THREE.Scene, floor: number) {
   const shadows = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
-      color: "#241d35", map, transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      color: "#241d35",
+      map,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
     MAX_OBJECTS + 1,
   );
@@ -65,7 +71,8 @@ export function platformShadows(scene: THREE.Scene, floor: number) {
     },
     place(root: THREE.Group, lift = 0) {
       const { x, y, z } = root.position;
-      if (Math.abs(y - floor) > 0.08 || shadows.count >= MAX_OBJECTS + 1) return;
+      if (Math.abs(y - floor) > 0.08 || shadows.count >= MAX_OBJECTS + 1)
+        return;
       const s = root.scale.x / (1 + lift * 0.25);
       matrix.makeScale(4.2 * s, 1, 2.9 * s).setPosition(x, floor + 0.012, z);
       shadows.setMatrixAt(shadows.count++, matrix);

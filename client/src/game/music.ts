@@ -613,6 +613,7 @@ export const tunes = {
   cablecar: autumn,
   busstop: spring,
   themepark: galop,
+  winter: { ...waltz, bpm: 106 },
 };
 export type TuneId = keyof typeof tunes;
 

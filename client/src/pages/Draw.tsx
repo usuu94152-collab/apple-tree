@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Artwork, StageId } from "../../../shared/protocol";
-import { stageIds, stageNames } from "../three/stage";
+import {
+  Artwork,
+  StageId,
+  StagePolicy,
+  actions,
+} from "../../../shared/protocol";
+import { stageIds, stageNames, vehicles } from "../three/stage";
 import {
   Design,
   FaceId,
@@ -23,6 +28,7 @@ import {
 import {
   DrawingCanvas,
   DrawingHandle,
+  Stroke,
   Tool,
 } from "../components/DrawingCanvas";
 import { socket, request } from "../network/socket";
@@ -66,7 +72,38 @@ function loadDesign(room: string): Design {
   }
   return defaultDesign();
 }
+type Keepsake = { design: Design; strokes: Stroke[]; photo: string };
+const albumKey = "swoosh-album-v1";
+function readAlbum(): Keepsake[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(albumKey) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+const labels = {
+  find: "🔍 찾기",
+  wave: "👋 인사",
+  dance: "🎵 춤",
+  heart: "❤️ 하트",
+};
 export function Draw() {
+  const [policy, setPolicy] = useState<StagePolicy>("all");
+  const [hasFriend, setFriend] = useState(false);
+  const [album, setAlbum] = useState(readAlbum);
+  const shelf = useRef<HTMLDialogElement>(null);
+  const storeAlbum = (next: Keepsake[]) => {
+    try {
+      localStorage.setItem(albumKey, JSON.stringify(next));
+      setAlbum(next);
+      return true;
+    } catch {
+      alert("저장 공간이 부족해요. 앨범을 정리해 주세요.");
+      return false;
+    }
+  };
+
   const [code, setCode] = useState(
       new URLSearchParams(location.search).get("room") ||
         sessionStorage.getItem("draw-room") ||
@@ -111,6 +148,7 @@ export function Draw() {
       try {
         const r = await request("join-room", { roomId: room.current });
         setJoined(r.ok);
+        setPolicy(r.policy || "all");
         if (r.stage) setStage(r.stage);
         if (r.ok) {
           sessionStorage.setItem("draw-room", room.current);
@@ -122,9 +160,11 @@ export function Draw() {
     };
     const off = () => {
       setConnected(false);
+      setFriend(false);
       setStatus("연결이 잠시 끊겼어요. 꾸민 친구는 그대로 있어요.");
     };
     const closed = () => {
+      setFriend(false);
       pending.current = null;
       setJoined(false);
       setStatus("놀이방이 종료되었어요. 새 방 코드를 입력해 주세요.");
@@ -132,6 +172,7 @@ export function Draw() {
       socket.connect();
     };
     const shown = (p: { messageId: string }) => waiter.current?.(p.messageId);
+    const forget = () => setFriend(false);
     const picked = (p: { stage: StageId }) => setStage(p?.stage);
     const displayOff = () =>
       setStatus("큰 화면이 다시 연결되기를 기다리고 있어요.");
@@ -141,7 +182,9 @@ export function Draw() {
       .on("room-closed", closed)
       .on("artwork-displayed", shown)
       .on("display-offline", displayOff)
-      .on("stage", picked);
+      .on("stage", picked)
+      .on("stage-policy", setPolicy)
+      .on("reset", forget);
     socket.connect();
     return () => {
       socket
@@ -150,7 +193,9 @@ export function Draw() {
         .off("room-closed", closed)
         .off("artwork-displayed", shown)
         .off("display-offline", displayOff)
-        .off("stage", picked);
+        .off("stage", picked)
+        .off("stage-policy", setPolicy)
+        .off("reset", forget);
       socket.disconnect();
       clearTimeout(timer.current);
     };
@@ -185,7 +230,7 @@ export function Draw() {
       });
       const r = await request("send-artwork", a);
       if (!r.ok) throw Error(r.error);
-      setStatus("서버가 받았어요. 기차역에 도착하기를 기다려요…");
+      setStatus("큰 화면에 친구가 나타나길 기다려요…");
       if (!r.displayed)
         await Promise.race([
           shown,
@@ -194,7 +239,7 @@ export function Draw() {
               () =>
                 reject(
                   Error(
-                    "서버가 받았지만 기차역 도착은 아직 확인되지 않았어요.",
+                    "서버가 받았지만 큰 화면 도착은 아직 확인되지 않았어요.",
                   ),
                 ),
               9000,
@@ -204,7 +249,10 @@ export function Draw() {
       clearTimeout(timer.current);
       play("bell");
       setSuccess(true);
-      setStatus("짜잔! 역에 도착했어요. 열차를 기다려요 🚆");
+      setFriend(true);
+      setStatus(
+        `짜잔! ${stageNames[stage || "station"]} 도착! ${vehicles[stage || "station"]} 타러 가요!`,
+      );
       drawing.current!.clear();
       history.current = [];
       setDesign(defaultDesign(design.kind), false);
@@ -230,6 +278,7 @@ export function Draw() {
       if (pending.current?.roomId !== code) pending.current = null;
       sessionStorage.setItem("draw-room", code);
       setDesignState(loadDesign(code));
+      setPolicy(r.policy || "all");
       if (r.stage) setStage(r.stage);
       setJoined(true);
       setStatus("연결됐어요! 블록 친구를 꾸며 보세요.");
@@ -315,7 +364,7 @@ export function Draw() {
           <div className="join-train" aria-hidden="true">
             🚂
           </div>
-          <h1>어느 기차역으로 갈까요?</h1>
+          <h1>어느 놀이방으로 갈까요?</h1>
           <p>
             PC나 TV에서 <a href="/display">큰 화면</a>을 열고
             <br />
@@ -446,7 +495,7 @@ export function Draw() {
           </div>
           <p className="tool-tip">
             {ready || pending.current
-              ? "🚀 도화지를 위로 휙! 밀면 기차역으로 날아가요"
+              ? `🚀 도화지를 위로 휙! ${stageNames[stage || "station"]} 출발!`
               : tool === "fill"
                 ? design.kind
                   ? "🪣 색을 고르고 귀 · 몸 · 꼬리를 톡! 눌러 칠해요"
@@ -471,16 +520,22 @@ export function Draw() {
             ))}
           </div>
           <div className="dest-pick" role="group" aria-label="보낼 곳">
-            <span>어디로 보낼까요?</span>
+            <span>
+              {policy === "all" ? "어디로 보낼까요?" : "🔒 보호자가 정한 장소"}
+            </span>
             {stageIds.map((id) => (
               <button
                 key={id}
+                disabled={policy !== "all" || busy}
                 aria-pressed={stage === id}
                 className={stage === id ? "on" : ""}
                 onClick={() => {
-                  setStage(id);
                   play();
-                  void request("set-stage", { stage: id }).catch(() => {});
+                  void request("set-stage", { stage: id })
+                    .then((r) => {
+                      if (!r.ok) setStatus(r.error!);
+                    })
+                    .catch(() => setStatus("연결을 확인해 주세요."));
                 }}
               >
                 {stageNames[id]}
@@ -488,6 +543,68 @@ export function Draw() {
             ))}
           </div>
           <div className="launch-row">
+            <button
+              className="mini"
+              disabled={locked_}
+              onClick={async () => {
+                if (!drawing.current || album.length >= 12)
+                  return alert("앨범에서 한 자리를 비워 주세요.");
+                const item = {
+                  design,
+                  strokes: drawing.current.strokes(),
+                  photo: await drawing.current.compose(),
+                };
+                if (storeAlbum([item, ...album]))
+                  setStatus("이 기기의 앨범에 저장했어요!");
+              }}
+            >
+              💾 저장
+            </button>
+            <button
+              className="mini"
+              disabled={locked_}
+              onClick={() => shelf.current?.showModal()}
+            >
+              📚 앨범
+            </button>
+            <dialog className="album" ref={shelf}>
+              <button className="mini" onClick={() => shelf.current?.close()}>
+                닫기
+              </button>
+              <h2>내 친구 앨범 · {album.length}/12</h2>
+              <p>이 기기에 저장돼요. 친구를 누르면 다시 꾸밀 수 있어요.</p>
+              <div>
+                {album.map((item, i) => (
+                  <section key={i}>
+                    <button
+                      onClick={() => {
+                        if (!confirm("지금 꾸미던 친구 대신 불러올까요?"))
+                          return;
+                        setDesign(item.design, false);
+                        drawing.current?.restore(item.strokes);
+                        history.current = item.strokes.map(() => "stroke");
+                        setReady(false);
+                        shelf.current?.close();
+                      }}
+                    >
+                      <img src={item.photo} alt={`친구 ${i + 1} 불러오기`} />
+                    </button>
+                    <a href={item.photo} download="friend.png">
+                      그림 저장
+                    </a>
+                    <button
+                      className="mini"
+                      onClick={() => {
+                        if (confirm("앨범에서 지울까요?"))
+                          storeAlbum(album.filter((_, j) => j !== i));
+                      }}
+                    >
+                      삭제
+                    </button>
+                  </section>
+                ))}
+              </div>
+            </dialog>
             <button
               className={"brick-button " + (ready ? "soft" : "primary")}
               disabled={locked_}
@@ -499,9 +616,29 @@ export function Draw() {
               {ready ? "↩ 더 꾸미기" : "✓ 다 만들었어요"}
             </button>
           </div>
-          <p className="draw-status" role="status">
-            {status}
-          </p>
+          <div className="draw-status">
+            <p role="status">{status}</p>
+            {hasFriend && (
+              <div className="remote" aria-label="방금 보낸 친구">
+                {actions.map((action) => (
+                  <button
+                    key={action}
+                    className="mini"
+                    disabled={busy}
+                    onClick={() =>
+                      void request("friend-action", { action })
+                        .then((r) => {
+                          if (!r.ok) setStatus(r.error!);
+                        })
+                        .catch(() => setStatus("다시 연결해 주세요."))
+                    }
+                  >
+                    {labels[action]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </main>

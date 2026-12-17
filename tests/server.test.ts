@@ -212,6 +212,40 @@ test("retains only the newest 30 figures", async () => {
   assert.ok(!list.some((a) => a.messageId === first));
   assert.ok(list.every((a) => a.objectType === "figure"));
 });
+test("stage policy is display-only and a tablet can only direct its own latest friend", async () => {
+  const { t, d, r } = await pair();
+  const other = await client();
+  assert.equal((await ask(t, "stage-policy", { policy: "tv" })).ok, false);
+  assert.equal((await ask(d, "stage-policy", { policy: "tv" })).ok, true);
+  assert.equal(
+    (await ask(other, "join-room", { roomId: r.roomId })).policy,
+    "tv",
+  );
+  assert.equal((await ask(t, "set-stage", { stage: "winter" })).ok, false);
+  assert.equal((await ask(d, "set-stage", { stage: "winter" })).ok, true);
+  await ask(d, "stage-policy", { policy: "locked" });
+  assert.equal((await ask(d, "set-stage", { stage: "subway" })).ok, false);
+  const a = artwork(r.roomId);
+  await ask(t, "send-artwork", a);
+  assert.equal(
+    (
+      await ask(other, "friend-action", {
+        action: "dance",
+        messageId: a.messageId,
+      })
+    ).ok,
+    false,
+  );
+  const received = new Promise((resolve) => d.once("friend-action", resolve));
+  assert.equal(
+    (await ask(t, "friend-action", { action: "wave", messageId: "another" }))
+      .ok,
+    true,
+  );
+  assert.deepEqual(await received, { messageId: a.messageId, action: "wave" });
+  await ask(d, "reset-room");
+  assert.equal((await ask(t, "friend-action", { action: "find" })).ok, false);
+});
 test("room guess attempts are rate limited", async () => {
   const s = await client();
   let res: any;

@@ -8,9 +8,16 @@ import {
   svgUrl,
 } from "../objects/figure";
 type Point = { x: number; y: number };
-type Stroke = { points: Point[]; color: string; width: number; erase: boolean };
+export type Stroke = {
+  points: Point[];
+  color: string;
+  width: number;
+  erase: boolean;
+};
 export type Tool = "fill" | "pen" | "erase";
 export interface DrawingHandle {
+  strokes: () => Stroke[];
+  restore: (saved: Stroke[]) => void;
   undo: () => void;
   clear: () => void;
   compose: () => Promise<string>;
@@ -136,6 +143,12 @@ export const DrawingCanvas = forwardRef<DrawingHandle, Props>(
       render();
     }, [key]);
     useImperativeHandle(ref, () => ({
+      strokes: () => structuredClone(strokes.current),
+      restore(saved) {
+        strokes.current = structuredClone(saved);
+        render();
+        save();
+      },
       undo() {
         strokes.current.pop();
         render();
