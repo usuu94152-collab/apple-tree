@@ -11,6 +11,7 @@ import {
   mesh,
   plastic,
   roundBox,
+  tabletop,
 } from "./kit";
 import { Stage } from "./stage";
 import { Vehicle } from "./train";
@@ -318,15 +319,7 @@ export function spaceportStage(): Stage {
     Z0 = -44,
     Z1 = 30;
   // Table, base slab and moon-grey baseplate.
-  const table = mesh(
-    new THREE.PlaneGeometry(700, 700),
-    new THREE.MeshStandardMaterial({ color: "#12142a", roughness: 0.85 }),
-    false,
-    true,
-  );
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = -3.8;
-  root.add(table);
+  root.add(tabletop("#12142a", X1, Z0, Z1));
   add(
     roundBox(X1 - X0, 3.2, Z1 - Z0, 0.2),
     plastic("#3d4250"),

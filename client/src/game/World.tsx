@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { lightStudio, platformShadows } from "../three/lighting";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
@@ -48,7 +48,6 @@ interface Friend {
   id: string;
   fig: Figure;
   state: State;
-  vy: number;
   spin: number;
   bounced: boolean;
   t0: number;
@@ -165,7 +164,7 @@ export function World({
   useEffect(() => {
     const c = canvas.current!;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // ?lite: no post effects and smaller shadows (weak TVs, software rendering).
+    // ?lite: no post effects or shadow maps (weak TVs, software rendering).
     const lite = new URLSearchParams(location.search).has("lite");
     let disposed = false,
       resetVersion = 0;
@@ -205,9 +204,8 @@ export function World({
       });
     };
     const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.45;
+    const environment = lightStudio(renderer, scene, stageId, lite);
+    const contacts = platformShadows(scene, stage.platformY);
     const sun = stage.setupLights(scene, lite);
     const P = { y: stage.platformY };
 
@@ -371,8 +369,7 @@ export function World({
           id: a.messageId,
           fig,
           state: "falling",
-          vy: 0,
-          spin: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4),
+          spin: Math.random() < 0.5 ? -1 : 1,
           bounced: false,
           t0: now,
           seat: -1,
@@ -795,6 +792,10 @@ export function World({
       }
     };
 
+    // Sample the trajectory by elapsed time, even when a slow TV skips frames.
+    const gravity = 70;
+    const impact = Math.sqrt((2 * (48 - P.y)) / gravity);
+    const rebound = impact * 0.5; // rebound velocity is 25% of impact speed
     const updateFriend = (f: Friend, now: number, dt: number, idx: number) => {
       const r = f.fig.root,
         t = now - f.t0;
@@ -817,37 +818,37 @@ export function World({
         return;
       }
       if (f.state === "falling") {
-        f.vy -= 70 * dt;
-        r.position.y += f.vy * dt;
-        r.rotation.y += f.spin * dt;
-        r.rotation.z = Math.sin(t * 6) * 0.25;
-        pose(f.fig, t * 9);
-        if (r.position.y <= P.y) {
-          r.position.y = P.y;
-          if (!f.bounced && f.vy < -12) {
-            f.bounced = true;
-            f.vy = -f.vy * 0.25;
-            play("land");
-            for (let i = 0; i < 8; i++) {
-              const a = (i / 8) * Math.PI * 2;
-              puff(
-                r.position
-                  .clone()
-                  .add(new THREE.Vector3(Math.cos(a), 0.4, Math.sin(a))),
-                new THREE.Vector3(Math.cos(a) * 3, 0.8, Math.sin(a) * 3),
-                1.2,
-                0.7,
-                "#e9e4da",
-                1.2,
-              );
-            }
-          } else {
-            r.rotation.z = 0;
-            f.vy = 0;
-            ack(f);
-            choose(f, now, true);
-            sparkle(r.position.clone().add(new THREE.Vector3(0, 4, 0)));
+        const elapsed = Math.max(0, t);
+        const bounce = Math.min(rebound, Math.max(0, elapsed - impact));
+        const progress = Math.min(1, elapsed / (impact + rebound));
+        r.position.y = elapsed < impact
+          ? 48 - 0.5 * gravity * elapsed ** 2
+          : P.y + 0.5 * gravity * bounce * (rebound - bounce);
+        r.rotation.y = f.spin * 2 * Math.PI * ease(progress);
+        r.rotation.z = Math.sin(elapsed * 6) * 0.25 * (1 - progress);
+        pose(f.fig, elapsed * 9);
+        if (elapsed >= impact && !f.bounced) {
+          f.bounced = true;
+          play("land");
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            puff(
+              new THREE.Vector3(r.position.x, P.y, r.position.z)
+                .add(new THREE.Vector3(Math.cos(a), 0.4, Math.sin(a))),
+              new THREE.Vector3(Math.cos(a) * 3, 0.8, Math.sin(a) * 3),
+              1.2,
+              0.7,
+              "#e9e4da",
+              1.2,
+            );
           }
+        }
+        if (progress === 1) {
+          r.rotation.y = 0;
+          f.wave = now + 1.4;
+          ack(f);
+          choose(f, now, true);
+          sparkle(r.position.clone().add(new THREE.Vector3(0, 4, 0)));
         }
         return;
       }
@@ -952,7 +953,7 @@ export function World({
     const MAX_ZOOM = 4;
     // Less miniature blur when zoomed in, so close-ups stay sharp.
     const blur = () => {
-      const k = 2.4 / Math.max(1, view.zoom * 0.9);
+      const k = 1.55 / Math.max(1, view.zoom * 0.9);
       hTilt.uniforms.h.value = k / (w * renderer.getPixelRatio());
       vTilt.uniforms.v.value = k / (h * renderer.getPixelRatio());
     };
@@ -1084,11 +1085,16 @@ export function World({
         dt = Math.min(real, 0.25);
       last = now;
       updateTrain(now, dt);
+      contacts.begin();
+      if (master) contacts.place(master.root);
       const wait = waiting();
       for (const f of [...friends]) {
         updateFriend(f, now, dt, wait.indexOf(f));
         f.fig.update?.(now);
+        if (f.state === "waiting" || f.state === "walking" || f.state === "idle")
+          contacts.place(f.fig.root, f.fig.body.position.y);
       }
+      contacts.finish();
       stage.update(now, dt, {
         mode: train.mode,
         doors: train.doors,
@@ -1294,7 +1300,10 @@ export function World({
       else socket.off("artwork", add).off("reset", reset);
       for (const f of [...friends]) remove(f);
       composer.dispose();
-      pmrem.dispose();
+      contacts.dispose();
+      environment.dispose();
+      sun.shadow.dispose();
+      for (const pass of composer.passes) pass.dispose();
       renderer.dispose();
     };
   }, [initial, demo, stageId, zoomable]);

@@ -11,6 +11,7 @@ import {
   mesh,
   plastic,
   roundBox,
+  tabletop,
 } from "./kit";
 import { Stage } from "./stage";
 import { Vehicle } from "./train";
@@ -278,15 +279,7 @@ export function subwayStage(): Stage {
     cream = plastic("#efe8d8", { rough: 0.35 });
 
   // The model sits on a wooden table.
-  const table = mesh(
-    new THREE.PlaneGeometry(600, 600),
-    new THREE.MeshStandardMaterial({ color: "#a97f5a", roughness: 0.75 }),
-    false,
-    true,
-  );
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = -4.4;
-  root.add(table);
+  root.add(tabletop("#a97f5a", X, ZB, ZF, -4.4));
   // Ground block, track pit and platform slab.
   add(
     roundBox(2 * X, 4, ZF - ZB, 0.15),

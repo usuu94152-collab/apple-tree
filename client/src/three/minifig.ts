@@ -44,7 +44,7 @@ function decal(
     g,
     new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.35,
+      roughness: 0.46,
       polygonOffset: true,
       polygonOffsetFactor: -2,
     }),
@@ -222,7 +222,7 @@ export function buildFigure(
       g,
       new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.35,
+        roughness: 0.46,
         polygonOffset: true,
         polygonOffsetFactor: -2,
       }),

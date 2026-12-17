@@ -34,7 +34,7 @@ function printFace(g: THREE.BufferGeometry) {
 const printed = (tex: THREE.Texture) =>
   new THREE.MeshStandardMaterial({
     map: tex,
-    roughness: 0.35,
+    roughness: 0.46,
     polygonOffset: true,
     polygonOffsetFactor: -2,
   });

@@ -11,6 +11,7 @@ import {
   mesh,
   plastic,
   roundBox,
+  tabletop,
 } from "./kit";
 import { Stage } from "./stage";
 import { Vehicle } from "./train";
@@ -286,15 +287,7 @@ export function busStage(): Stage {
     X1 = 64,
     Z0 = -54,
     Z1 = 34;
-  const table = mesh(
-    new THREE.PlaneGeometry(700, 700),
-    new THREE.MeshStandardMaterial({ color: "#c9a77c", roughness: 0.75 }),
-    false,
-    true,
-  );
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = -3.8;
-  root.add(table);
+  root.add(tabletop("#c9a77c", X1, Z0, Z1));
   add(
     roundBox(X1 - X0, 3.2, Z1 - Z0, 0.2),
     plastic(C.darkGray),

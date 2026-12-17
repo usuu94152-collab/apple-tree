@@ -11,6 +11,7 @@ import {
   plastic,
   roundBox,
   studGrid,
+  tabletop,
 } from "./kit";
 
 export const TRACK_Y = 1.2;
@@ -375,15 +376,7 @@ export function buildDiorama(): Diorama {
     Z0 = -50,
     Z1 = 40;
   // Table and the thick baseplate stack.
-  const table = mesh(
-    new THREE.PlaneGeometry(600, 600),
-    new THREE.MeshStandardMaterial({ color: "#a97f5a", roughness: 0.75 }),
-    false,
-    true,
-  );
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = -3.8;
-  root.add(table);
+  root.add(tabletop("#a97f5a", X1, Z0, Z1));
   // The slab ends below the green plate (never at the same height, or the faces flicker).
   const slab = mesh(roundBox(X1 - X0, 3.2, Z1 - Z0, 0.2), plastic(C.darkGray));
   slab.position.set(0, -2.0, (Z0 + Z1) / 2);
@@ -435,7 +428,7 @@ export function buildDiorama(): Diorama {
       inst.add(
         "tile",
         tile,
-        plastic("#9ea3a6"),
+        plastic("#9ea3a6", { rough: 0.58 }),
         [x, P.y - 0.1, z + 0.0],
         [0, 0, 0],
         [1, 1, 1],
@@ -477,7 +470,7 @@ export function buildDiorama(): Diorama {
   stationHouse(root, -46, 26);
   const walkway = mesh(
     roundBox(4.4, PLATFORM.y - 0.2, 4.4, 0.1),
-    plastic("#9ea3a6"),
+    plastic("#9ea3a6", { rough: 0.58 }),
   );
   walkway.position.set(-36, (PLATFORM.y - 0.2) / 2, 24);
   root.add(walkway);
