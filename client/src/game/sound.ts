@@ -169,6 +169,30 @@ export function play(kind = "pop") {
       case "engine":
         tone(a, "sawtooth", 65, 70, now, 0.5, 0.015);
         break;
+      case "clack":
+        tone(a, "square", 900, 700, now, 0.03, 0.025);
+        break;
+      case "whee":
+        // Happy riders over the top of the drop.
+        tone(a, "triangle", 700, 1500, now, 0.5, 0.05);
+        tone(a, "triangle", 1500, 900, now + 0.45, 0.9, 0.05);
+        tone(a, "triangle", 900, 1300, now + 0.1, 0.6, 0.03);
+        hiss(a, now, 1.4, 0.04);
+        break;
+      case "boom":
+        tone(a, "sine", 120, 40, now, 0.5, 0.12);
+        hiss(a, now, 0.8, 0.07);
+        for (let i = 0; i < 6; i++)
+          tone(
+            a,
+            "sine",
+            2000 + i * 300,
+            1500,
+            now + 0.15 + i * 0.05,
+            0.08,
+            0.02,
+          );
+        break;
       case "metroHorn":
         tone(a, "triangle", 523, 520, now, 0.35, 0.06);
         tone(a, "triangle", 659, 655, now, 0.35, 0.05);

@@ -13,6 +13,7 @@ export const stageNames: Record<StageId, string> = {
   spaceport: "🚀 우주기지",
   cablecar: "🚡 케이블카",
   busstop: "🚌 버스정류장",
+  themepark: "🎢 놀이공원",
 };
 
 export interface Path {
@@ -53,6 +54,10 @@ export interface Stage {
   alwaysStop?: boolean;
   /** Shortest stay at the platform in seconds (default 2.5). */
   dwell?: number;
+  /** Speed multiplier along the route (e.g. a coaster's lift hill and drops). */
+  speedAt?: (s: number) => number;
+  /** Braking into the platform (default 2.4). */
+  brake?: number;
   /** Cruising speed (default 8). */
   speed?: number;
   /** A tap the stage wants for itself (an easter egg); true if handled. */

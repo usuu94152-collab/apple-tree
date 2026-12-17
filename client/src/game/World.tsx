@@ -28,6 +28,7 @@ import { subwayStage } from "../three/subway";
 import { spaceportStage } from "../three/spaceport";
 import { cablecarStage } from "../three/cablecar";
 import { busStage } from "../three/busstop";
+import { themeparkStage } from "../three/themepark";
 
 type State =
   | "arriving"
@@ -185,7 +186,9 @@ export function World({
             ? cablecarStage()
             : stageId === "busstop"
               ? busStage()
-              : stationStage();
+              : stageId === "themepark"
+                ? themeparkStage()
+                : stationStage();
     // Only the train and its riders are cut at the tunnel mouths, so the rest of the scene stays whole.
     renderer.localClippingEnabled = !!stage.clip;
     const clipObject = (o: THREE.Object3D) => {
@@ -642,16 +645,18 @@ export function World({
     };
 
     const updateTrain = (now: number, dt: number) => {
-      const brake = 2.4,
-        cruise = stage.speed ?? (demo ? 7 : 8);
+      const brake = stage.brake ?? 2.4,
+        base = stage.speed ?? (demo ? 7 : 8),
+        // Some rides change speed along the way (slow up the lift hill, fast down the drop).
+        cruise = base * (stage.speedAt?.(train.s) ?? 1);
       const ahead = (((STOP - train.s) % LOOP) + LOOP) % LOOP;
       const landing = coming();
       if (train.mode === "cruise" || train.mode === "leaving") {
-        train.v = Math.min(
-          cruise,
-          train.v + (train.mode === "leaving" ? 2.2 : 3) * dt,
-        );
-        if (train.v >= cruise) train.mode = "cruise";
+        const rate = stage.speedAt ? 9 : train.mode === "leaving" ? 2.2 : 3;
+        if (train.v < cruise) train.v = Math.min(cruise, train.v + rate * dt);
+        else train.v = Math.max(cruise, train.v - rate * dt);
+        if (train.mode === "leaving" && train.v >= cruise - 0.01)
+          train.mode = "cruise";
         const want = stage.alwaysStop || waiting().length > 0 || landing;
         if (
           train.mode === "cruise" &&
@@ -1295,7 +1300,9 @@ export function World({
               ? "블록 친구들이 케이블카를 타는 단풍산"
               : stageId === "busstop"
                 ? "블록 친구들이 버스를 타는 벚꽃길 정류장"
-                : "블록 친구들이 기차를 타는 기차역"
+                : stageId === "themepark"
+                  ? "블록 친구들이 롤러코스터를 타는 놀이공원"
+                  : "블록 친구들이 기차를 타는 기차역"
       }
     />
   );

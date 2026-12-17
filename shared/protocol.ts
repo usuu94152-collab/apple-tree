@@ -6,6 +6,7 @@ export const stageIds = [
   "spaceport",
   "cablecar",
   "busstop",
+  "themepark",
 ] as const;
 export type StageId = (typeof stageIds)[number];
 export type ObjectType = (typeof objectTypes)[number];
