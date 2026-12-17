@@ -89,7 +89,8 @@ export function createSky(
       sun.intensity = base * (1 - darkness * 0.65);
       scene.environmentIntensity = ambient * (1 - darkness * 0.4);
       if (scene.fog && fog) scene.fog.color.copy(fog).lerp(nightSky, darkness);
-      scene.background = darkness > 0.5 ? nightSky : background;
+      scene.background =
+        darkness > 0.5 && stage !== "winter" ? nightSky : background;
       if (!particles.visible) return;
       for (let i = 0; i < n; i++) {
         const [x, y, z] = seed[i];
