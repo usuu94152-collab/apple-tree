@@ -103,10 +103,23 @@ test("dress-up design is kept only when every field is valid", async () => {
     true,
   );
   assert.deepEqual((await got).design, good);
+  // Pets come through with their kind and pet-only regions.
+  const dog = {
+    kind: "dog",
+    fills: { ears: "#8e5cd9", tail: "#ffffff" },
+    hat: "party",
+    face: "smile",
+    item: "bowtie",
+  };
+  await new Promise((resolve) => setTimeout(resolve, 820));
+  const pet = new Promise<any>((resolve) => d.once("artwork", resolve));
+  await ask(t, "send-artwork", artwork(r.roomId, { design: dog }));
+  assert.deepEqual((await pet).design, dog);
   const bad = [
     { ...good, hat: "rocket" },
     { ...good, fills: { torso: "red" } },
-    { ...good, fills: { tail: "#ffffff" } },
+    { ...good, fills: { wings: "#ffffff" } },
+    { ...good, kind: "dragon" },
     "crown",
   ];
   for (const design of bad) {

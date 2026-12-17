@@ -6,12 +6,17 @@ import {
   FaceId,
   HatId,
   ItemId,
+  KindId,
   Region,
   colors,
   defaultDesign,
   faces,
   hats,
+  hatsFor,
   items,
+  itemsFor,
+  kindOf,
+  kinds,
   svgUrl,
   thumbSvg,
 } from "../objects/figure";
@@ -22,28 +27,40 @@ import {
 } from "../components/DrawingCanvas";
 import { socket, request } from "../network/socket";
 import { play, setSound, soundEnabled } from "../game/sound";
-type Tab = "hat" | "face" | "item";
+type Tab = "kind" | "hat" | "face" | "item";
 type Step = "stroke" | Design;
 const tabs: [Tab, string, string][] = [
+  ["kind", "🐾", "친구"],
   ["hat", "🎩", "모자"],
   ["face", "😊", "표정"],
   ["item", "🎈", "소품"],
 ];
-const choices = {
-  hat: Object.entries(hats).map(([id, h]) => [id, h.name]),
-  face: Object.entries(faces).map(([id, f]) => [id, f.name]),
-  item: Object.entries(items).map(([id, i]) => [id, i.name]),
-} as Record<Tab, [string, string][]>;
-const thumbs = Object.fromEntries(
-  (["hat", "face", "item"] as Tab[]).flatMap((t) =>
-    choices[t].map(([id]) => [t + id, svgUrl(thumbSvg(t, id))]),
-  ),
-);
+/** What each tab offers for the current kind of friend (pets get neck pieces, no hairdos). */
+function choicesFor(t: Tab, who: KindId): [string, string][] {
+  if (t === "kind") return Object.entries(kinds).map(([id, k]) => [id, k.name]);
+  if (t === "hat") return hatsFor(who).map((id) => [id, hats[id].name]);
+  if (t === "item") return itemsFor(who).map((id) => [id, items[id].name]);
+  return Object.entries(faces).map(([id, f]) => [id, f.name]);
+}
+const thumbCache = new Map<string, string>();
+function thumb(t: Tab, id: string, who: KindId) {
+  const key = `${t}:${id}:${t === "kind" || t === "item" ? "" : who}`;
+  let url = thumbCache.get(key);
+  if (!url) thumbCache.set(key, (url = svgUrl(thumbSvg(t, id, who))));
+  return url;
+}
 const designKey = (room: string) => `swoosh-design-${room}`;
 function loadDesign(room: string): Design {
   try {
     const d = JSON.parse(localStorage.getItem(designKey(room)) || "null");
-    if (d && d.hat in hats && d.face in faces && d.item in items) return d;
+    if (
+      d &&
+      (d.kind === undefined || d.kind in kinds) &&
+      d.hat in hats &&
+      d.face in faces &&
+      d.item in items
+    )
+      return d;
   } catch {
     /* Fall back to a fresh friend. */
   }
@@ -59,7 +76,7 @@ export function Draw() {
     [connected, setConnected] = useState(false),
     [status, setStatus] = useState("큰 화면의 방 코드를 입력해 주세요."),
     [design, setDesignState] = useState<Design>(() => loadDesign(code)),
-    [tab, setTab] = useState<Tab>("hat"),
+    [tab, setTab] = useState<Tab>("kind"),
     [tool, setTool] = useState<Tool>("fill"),
     [color, setColor] = useState(colors[0][1]),
     [width, setWidth] = useState(14),
@@ -190,7 +207,7 @@ export function Draw() {
       setStatus("짜잔! 역에 도착했어요. 열차를 기다려요 🚆");
       drawing.current!.clear();
       history.current = [];
-      setDesign(defaultDesign(), false);
+      setDesign(defaultDesign(design.kind), false);
       pending.current = null;
       setReady(false);
       timer.current = setTimeout(() => setSuccess(false), 1200);
@@ -222,6 +239,14 @@ export function Draw() {
   }
   const locked_ = busy || !!pending.current;
   function choose(t: Tab, id: string) {
+    if (t === "kind") {
+      if (kindOf(design) === id) return;
+      // A new kind of friend starts with fresh colours and fitting accessories.
+      setDesign({ ...defaultDesign(id as KindId), face: design.face });
+      setReady(false);
+      play("boing");
+      return;
+    }
     const next = { ...design, fills: { ...design.fills } };
     if (t === "hat") {
       next.hat = id as HatId;
@@ -340,8 +365,9 @@ export function Draw() {
               ))}
             </div>
             <div className="dress-options">
-              {choices[tab].map(([id, name]) => {
-                const on = design[tab] === id;
+              {choicesFor(tab, kindOf(design)).map(([id, name]) => {
+                const on =
+                  (tab === "kind" ? kindOf(design) : design[tab]) === id;
                 return (
                   <button
                     key={id}
@@ -354,7 +380,7 @@ export function Draw() {
                     {id === "none" ? (
                       <span className="none-mark">✕</span>
                     ) : (
-                      <img src={thumbs[tab + id]} alt="" />
+                      <img src={thumb(tab, id, kindOf(design))} alt="" />
                     )}
                     <small>{name}</small>
                   </button>
@@ -387,7 +413,7 @@ export function Draw() {
                 if (!confirm("처음부터 다시 꾸밀까요?")) return;
                 drawing.current?.clear();
                 history.current = [];
-                setDesign(defaultDesign(), false);
+                setDesign(defaultDesign(design.kind), false);
               }}
             >
               <span>♻️</span>
@@ -422,7 +448,9 @@ export function Draw() {
             {ready || pending.current
               ? "🚀 도화지를 위로 휙! 밀면 기차역으로 날아가요"
               : tool === "fill"
-                ? "🪣 색을 고르고 옷 · 모자 · 다리를 톡! 눌러 칠해요"
+                ? design.kind
+                  ? "🪣 색을 고르고 귀 · 몸 · 꼬리를 톡! 눌러 칠해요"
+                  : "🪣 색을 고르고 옷 · 모자 · 다리를 톡! 눌러 칠해요"
                 : "✏️ 손가락으로 무늬를 그려요. 친구 밖은 칠해지지 않아요"}
           </p>
           <div className="color-palette" aria-label="색상">

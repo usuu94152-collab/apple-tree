@@ -16,11 +16,13 @@ import {
   figureSvg,
   loadImage,
   sampleDesigns,
+  samplePets,
   svgUrl,
 } from "../objects/figure";
 import { play } from "./sound";
 import { puffTexture } from "../three/kit";
 import { Figure, buildFigure } from "../three/minifig";
+import { buildCharacter } from "../three/pet";
 import { Vehicle } from "../three/train";
 import { Path, Stage, StageId, TrainMode } from "../three/stage";
 import { stationStage } from "../three/stationStage";
@@ -294,6 +296,7 @@ export function World({
     let driver: Figure | null = null,
       master: Figure | null = null;
     const pose = (f: Figure, walk: number, sit = false) => {
+      if (f.pose) return f.pose(walk, sit);
       const sw = Math.sin(walk) * 0.55;
       f.legL.rotation.x = sit ? -Math.PI / 2 : sw;
       f.legR.rotation.x = sit ? -Math.PI / 2 : -sw;
@@ -358,7 +361,7 @@ export function World({
         const img = await loadImage(a.imageData);
         if (disposed || version !== resetVersion) return;
         const design = cleanDesign(a.design) || guessDesign(img);
-        const fig = buildFigure(design, img);
+        const fig = buildCharacter(design, img);
         const now = performance.now() / 1000;
         const s = stage.spot(
           waiting().length +
@@ -1049,7 +1052,12 @@ export function World({
       let n = 0;
       const drop = () => {
         if (disposed || friends.length >= 12) return;
-        const d = sampleDesigns[n++ % sampleDesigns.length];
+        // Every third demo friend is a pet.
+        const i = n++;
+        const d =
+          i % 3 === 2
+            ? samplePets[Math.floor(i / 3) % samplePets.length]
+            : sampleDesigns[(i - Math.floor(i / 3)) % sampleDesigns.length];
         void add({
           messageId: "demo-" + n,
           roomId: "demo",
@@ -1077,7 +1085,10 @@ export function World({
       last = now;
       updateTrain(now, dt);
       const wait = waiting();
-      for (const f of [...friends]) updateFriend(f, now, dt, wait.indexOf(f));
+      for (const f of [...friends]) {
+        updateFriend(f, now, dt, wait.indexOf(f));
+        f.fig.update?.(now);
+      }
       stage.update(now, dt, {
         mode: train.mode,
         doors: train.doors,

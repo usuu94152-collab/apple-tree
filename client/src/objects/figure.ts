@@ -4,9 +4,10 @@ import type {
   FaceId,
   HatId,
   ItemId,
+  KindId,
   Region,
 } from "../../../shared/protocol";
-export type { Design, FaceId, HatId, ItemId, Region };
+export type { Design, FaceId, HatId, ItemId, KindId, Region };
 
 export const INK = "#23262b";
 export const SKIN = "#ffd23f";
@@ -39,10 +40,34 @@ export const regionNames: Record<Region, string> = {
   head: "얼굴",
   hat: "모자",
   hatTrim: "모자 장식",
+  ears: "귀",
+  tail: "꼬리",
+  belly: "배",
+  muzzle: "주둥이",
 };
+const petNames: Partial<Record<Region, string>> = {
+  legL: "왼쪽 앞발",
+  legR: "오른쪽 앞발",
+  torso: "몸",
+  item: "목 장식",
+  itemTrim: "목 장식",
+};
+export const regionName = (d: Design, r: Region) =>
+  (isPet(d) && petNames[r]) || regionNames[r];
 
-const circle = (x: number, y: number, r: number) =>
-  `M${x - r} ${y} a${r} ${r} 0 1 0 ${r * 2} 0 a${r} ${r} 0 1 0 ${-r * 2} 0 Z`;
+export const kinds: Record<KindId, { name: string; emoji: string }> = {
+  person: { name: "사람", emoji: "🧒" },
+  dog: { name: "강아지", emoji: "🐶" },
+  cat: { name: "고양이", emoji: "🐱" },
+  rabbit: { name: "토끼", emoji: "🐰" },
+  bear: { name: "곰", emoji: "🐻" },
+};
+export const kindOf = (d: Design): KindId => d.kind || "person";
+export const isPet = (d: Design) => kindOf(d) !== "person";
+
+const ellipse = (x: number, y: number, rx: number, ry: number) =>
+  `M${x - rx} ${y} a${rx} ${ry} 0 1 0 ${rx * 2} 0 a${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z`;
+const circle = (x: number, y: number, r: number) => ellipse(x, y, r, r);
 
 const body: Partial<Record<Region, string>> = {
   legL: "M152 358 H253 V470 Q253 478 245 478 H152 Q146 478 146 472 V460 Q146 452 152 450 Z",
@@ -178,22 +203,171 @@ export const items: Record<ItemId, Part> = {
       '<path d="M412 168 m-6 0 a6 6 0 1 1 12 0 a12 12 0 1 1 -24 0 a18 18 0 1 1 36 0 a24 24 0 1 1 -48 0" fill="none" stroke="#ffffff" stroke-width="5"/>',
     box: "330 120 150 240",
   },
+  collar: {
+    name: "목걸이",
+    main: "M192 262 Q256 292 320 262 L324 282 Q256 314 188 282 Z",
+    trim: circle(256, 306, 13),
+    mainColor: "#e3342f",
+    trimColor: "#ffd23f",
+    box: "170 230 172 110",
+  },
+  bowtie: {
+    name: "나비넥타이",
+    main: "M256 286 L208 260 Q198 286 208 312 Z M256 286 L304 260 Q314 286 304 312 Z",
+    trim: circle(256, 286, 13),
+    mainColor: "#1f5fbf",
+    trimColor: "#5bc0eb",
+    box: "180 230 152 110",
+  },
+  scarf: {
+    name: "목도리",
+    main: "M186 254 Q256 290 326 254 L330 282 Q256 322 182 282 Z",
+    trim: "M280 292 L304 286 L318 360 Q306 368 292 364 Z",
+    mainColor: "#e3342f",
+    trimColor: "#e3342f",
+    details:
+      '<path d="M296 318 L310 314 M300 340 L314 336" fill="none" stroke="#ffffff" stroke-width="6"/>',
+    box: "170 230 172 150",
+  },
 };
+/** Pets wear neck pieces; people hold things in their hand. */
+export const petItems: ItemId[] = ["none", "collar", "bowtie", "scarf"];
+export const personItems: ItemId[] = [
+  "none",
+  "flag",
+  "balloon",
+  "suitcase",
+  "lollipop",
+];
+export const petHats: HatId[] = [
+  "none",
+  "crown",
+  "party",
+  "conductor",
+  "helmet",
+];
+export const hatsFor = (k: KindId) =>
+  k === "person" ? (Object.keys(hats) as HatId[]) : petHats;
+export const itemsFor = (k: KindId) =>
+  k === "person" ? personItems : petItems;
 
-export const defaultDesign = (): Design => ({
-  fills: {},
-  hat: "conductor",
-  face: "smile",
-  item: "none",
-});
+interface PetLook {
+  base: string;
+  ears: string;
+  soft: string;
+  muzzle: string;
+  /** Floppy ears hang in front of the head; the rest stand behind it. */
+  earsFront: boolean;
+  earPath: string;
+  earInner?: string;
+  tail: string;
+}
+const petLook: Record<Exclude<KindId, "person">, PetLook> = {
+  dog: {
+    base: "#d9a066",
+    ears: "#8b5a2b",
+    soft: "#fff1dc",
+    muzzle: "#fff1dc",
+    earsFront: true,
+    earPath:
+      "M184 110 Q148 104 136 152 Q126 212 150 238 Q178 242 188 200 Q198 152 204 118 Z M328 110 Q364 104 376 152 Q386 212 362 238 Q334 242 324 200 Q314 152 308 118 Z",
+    tail: "M326 398 Q382 390 386 342 Q388 314 368 314 Q358 328 364 346 Q362 370 324 374 Z",
+  },
+  cat: {
+    base: "#f2a25a",
+    ears: "#f2a25a",
+    soft: "#fff7ea",
+    muzzle: "#fff7ea",
+    earsFront: false,
+    earPath: "M172 156 L184 60 L242 106 Z M340 156 L328 60 L270 106 Z",
+    earInner: "M188 132 L194 84 L224 108 Z M324 132 L318 84 L288 108 Z",
+    tail: "M330 432 Q392 432 392 372 Q392 322 420 302 Q434 296 436 310 Q412 330 414 372 Q414 456 332 456 Z",
+  },
+  rabbit: {
+    base: "#ffffff",
+    ears: "#ffffff",
+    soft: "#ffe3ee",
+    muzzle: "#ffffff",
+    earsFront: false,
+    earPath:
+      "M206 116 Q180 40 196 10 Q224 -2 236 40 Q246 80 244 116 Z M306 116 Q332 40 316 10 Q288 -2 276 40 Q266 80 268 116 Z",
+    earInner:
+      "M212 100 Q198 46 206 24 Q220 18 226 48 Q232 78 232 100 Z M300 100 Q314 46 306 24 Q292 18 286 48 Q280 78 280 100 Z",
+    tail: circle(346, 424, 26),
+  },
+  bear: {
+    base: "#8b5a2b",
+    ears: "#8b5a2b",
+    soft: "#e8c9a0",
+    muzzle: "#e8c9a0",
+    earsFront: false,
+    earPath: circle(180, 112, 32) + circle(332, 112, 32),
+    earInner: circle(184, 116, 15) + circle(328, 116, 15),
+    tail: circle(342, 438, 20),
+  },
+};
+const pet = {
+  head: "M256 92 C 336 92 354 150 354 190 C 354 248 312 274 256 274 C 200 274 158 248 158 190 C 158 150 176 92 256 92 Z",
+  torso:
+    "M196 258 Q168 330 170 398 Q170 452 206 460 L306 460 Q342 452 342 398 Q344 330 316 258 Z" +
+    ellipse(184, 452, 28, 18) +
+    ellipse(328, 452, 28, 18),
+  belly: ellipse(256, 344, 44, 56),
+  legL: "M212 378 Q204 378 204 390 V458 Q204 472 218 472 H240 Q252 472 252 460 V390 Q252 378 240 378 Z",
+  legR: "M300 378 Q308 378 308 390 V458 Q308 472 294 472 H272 Q260 472 260 460 V390 Q260 378 272 378 Z",
+  muzzle: ellipse(256, 222, 48, 34),
+};
+/** Hats sized for a block head, grown and lowered onto the rounder pet head. */
+const PET_HAT = "translate(256 104) scale(1.3) translate(-256 -104)";
+const PET_INNER = "#ffb3c8";
+
+export const defaultDesign = (kind: KindId = "person"): Design =>
+  kind === "person"
+    ? { fills: {}, hat: "conductor", face: "smile", item: "none" }
+    : { kind, fills: {}, hat: "none", face: "smile", item: "collar" };
+
+export interface Shape {
+  r: Region;
+  p: string;
+  /** SVG transform for the path. */
+  t?: string;
+  /** Extra drawing kept inside this part's outline (hidden where front parts cover it). */
+  det?: string;
+}
 
 /** Paths from back to front, so later regions win both visually and for taps. */
-export function shapes(d: Design): [Region, string][] {
-  const out: [Region, string][] = [];
+export function shapes(d: Design): Shape[] {
+  const out: Shape[] = [];
   const item = items[d.item],
     hat = hats[d.hat];
-  if (item.main) out.push(["item", item.main]);
-  if (item.trim) out.push(["itemTrim", item.trim]);
+  const kind = kindOf(d);
+  if (kind !== "person") {
+    const look = petLook[kind];
+    const ears: Shape = {
+      r: "ears",
+      p: look.earPath,
+      det: look.earInner
+        ? `<path d="${look.earInner}" fill="${PET_INNER}" stroke="none"/>`
+        : "",
+    };
+    out.push({ r: "tail", p: look.tail });
+    if (!look.earsFront) out.push(ears);
+    out.push({ r: "torso", p: pet.torso }, { r: "belly", p: pet.belly });
+    out.push({ r: "legL", p: pet.legL }, { r: "legR", p: pet.legR });
+    if (item.main) out.push({ r: "item", p: item.main });
+    if (item.trim)
+      out.push({ r: "itemTrim", p: item.trim, det: item.details || "" });
+    out.push({ r: "head", p: pet.head }, { r: "muzzle", p: pet.muzzle });
+    if (look.earsFront) out.push(ears);
+    if (hat.main) out.push({ r: "hat", p: hat.main, t: PET_HAT });
+    if (hat.trim)
+      out.push({ r: "hatTrim", p: hat.trim, t: PET_HAT, det: hat.details });
+    else if (hat.main && hat.details) out[out.length - 1].det = hat.details;
+    return out;
+  }
+  if (item.main) out.push({ r: "item", p: item.main });
+  if (item.trim) out.push({ r: "itemTrim", p: item.trim });
+  out[out.length - 1] && (out[out.length - 1].det = item.details || "");
   for (const r of [
     "legL",
     "legR",
@@ -205,41 +379,77 @@ export function shapes(d: Design): [Region, string][] {
     "handR",
     "head",
   ] as Region[])
-    out.push([r, body[r]!]);
-  if (hat.main) out.push(["hat", hat.main]);
-  if (hat.trim) out.push(["hatTrim", hat.trim]);
+    out.push({ r, p: body[r]! });
+  if (hat.main) out.push({ r: "hat", p: hat.main });
+  if (hat.trim) out.push({ r: "hatTrim", p: hat.trim });
   return out;
 }
 
 export function colorOf(d: Design, r: Region) {
   const set = d.fills[r];
   if (set) return set;
-  if (r === "head" || r === "handL" || r === "handR") return SKIN;
   if (r === "hat") return hats[d.hat].mainColor;
   if (r === "hatTrim") return hats[d.hat].trimColor!;
   if (r === "item") return items[d.item].mainColor;
   if (r === "itemTrim") return items[d.item].trimColor!;
+  const kind = kindOf(d);
+  if (kind !== "person") {
+    const look = petLook[kind];
+    if (r === "ears") return look.ears;
+    if (r === "belly") return look.soft;
+    if (r === "muzzle") return look.muzzle;
+    return look.base;
+  }
+  if (r === "head" || r === "handL" || r === "handR") return SKIN;
   return "#ffffff";
 }
 
 const hitColor = (i: number) => `rgb(${(i + 1) * 17},0,0)`;
 export function hitRegion(d: Design, r: number, g: number, b: number) {
   if (g || b || r % 17) return undefined;
-  return shapes(d)[r / 17 - 1]?.[0];
+  return shapes(d)[r / 17 - 1]?.r;
 }
 
 const wrap = (inner: string, box = "0 0 512 512", extra = "") =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="512" height="512"${extra}>${inner}</svg>`;
+const path = (s: Shape, attrs: string) =>
+  `<path d="${s.p}"${s.t ? ` transform="${s.t}"` : ""} ${attrs}/>`;
 
 function fillLayer(d: Design) {
   return shapes(d)
-    .map(([r, p]) => `<path d="${p}" fill="${colorOf(d, r)}"/>`)
+    .map((s) => path(s, `fill="${colorOf(d, s.r)}"`))
     .join("");
 }
 
+function petFace(d: Design) {
+  const kind = kindOf(d);
+  const pink = kind === "cat" || kind === "rabbit";
+  const eye = (x: number) =>
+    `<ellipse cx="${x}" cy="172" rx="10" ry="13" fill="${INK}" stroke="none"/><circle cx="${x + 3}" cy="166" r="4" fill="#ffffff" stroke="none"/>`;
+  const shut = (x: number) =>
+    `<path d="M${x - 13} 176 Q${x} 160 ${x + 13} 176" fill="none"/>`;
+  const smile = `<path d="M256 214 V228 M234 226 Q245 240 256 228 Q267 240 278 226" fill="none" stroke-width="6"/>`;
+  const eyes: Record<FaceId, string> = {
+    smile: eye(222) + eye(290) + smile,
+    grin:
+      shut(222) +
+      shut(290) +
+      `<path d="M232 224 Q256 266 280 224 Z" fill="${INK}"/><path d="M244 240 Q256 254 268 240 Q256 236 244 240 Z" fill="#ff6f8f" stroke="none"/>`,
+    wink: shut(222) + eye(290) + smile,
+    wow: `<circle cx="222" cy="172" r="13" fill="${INK}" stroke="none"/><circle cx="290" cy="172" r="13" fill="${INK}" stroke="none"/><circle cx="226" cy="166" r="4" fill="#fff" stroke="none"/><circle cx="294" cy="166" r="4" fill="#fff" stroke="none"/><ellipse cx="256" cy="238" rx="9" ry="11" fill="${INK}" stroke="none"/>`,
+  };
+  const nose = pink
+    ? `<path d="M244 202 H268 L256 216 Z" fill="#ff8fb0" stroke-width="4"/>`
+    : `<ellipse cx="256" cy="206" rx="17" ry="11" fill="${INK}" stroke="none"/><ellipse cx="250" cy="202" rx="5" ry="3" fill="#ffffff" stroke="none" opacity="0.7"/>`;
+  const whiskers = pink
+    ? `<path d="M206 220 L164 210 M206 232 L162 238 M306 220 L348 210 M306 232 L350 238" fill="none" stroke-width="4"/>`
+    : "";
+  return `<circle cx="196" cy="212" r="12" fill="#ff8f8f" stroke="none" opacity="0.5"/><circle cx="316" cy="212" r="12" fill="#ff8f8f" stroke="none" opacity="0.5"/>${eyes[d.face]}${nose}${whiskers}
+<path d="M196 140 Q200 118 218 108" stroke="#ffffff" stroke-width="8" opacity="0.7"/>
+<path d="M190 312 Q186 338 188 364" stroke="#ffffff" stroke-width="9" opacity="0.4"/>`;
+}
+
 function outlineLayer(d: Design) {
-  const hat = hats[d.hat],
-    item = items[d.item];
   // Each outline is hidden where a part in front of it covers it (cap over the head stud, arm over a flag pole).
   const list = shapes(d);
   const masks = list
@@ -247,19 +457,20 @@ function outlineLayer(d: Design) {
       (_, i) =>
         `<mask id="m${i}" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/>${list
           .slice(i + 1)
-          .map(([, p]) => `<path d="${p}" fill="#000" stroke="none"/>`)
+          .map((s) => path(s, 'fill="#000" stroke="none"'))
           .join("")}</mask>`,
     )
     .join("");
   const lines = list
     .map(
-      ([r, p], i) =>
-        `<g mask="url(#m${i})"><path d="${p}"/>${
-          r === (item.trim ? "itemTrim" : "item") ? item.details || "" : ""
-        }</g>`,
+      (s, i) =>
+        `<g mask="url(#m${i})">${s.t ? `<g transform="${s.t}">` : ""}${s.det || ""}<path d="${s.p}"/>${s.t ? "</g>" : ""}</g>`,
     )
     .join("");
-  return `<defs>${masks}</defs><g fill="none" stroke="${INK}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">${lines}
+  const open = `<defs>${masks}</defs><g fill="none" stroke="${INK}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">${lines}`;
+  if (isPet(d)) return `${open}${petFace(d)}</g>`;
+  const hat = hats[d.hat];
+  return `${open}
 <path d="M246 358 V376 H266 V358"/>${["146", "366"].map((x) => `<circle cx="${x}" cy="340" r="9"/>`).join("")}
 <circle cx="218" cy="166" r="8" fill="#ff8f8f" stroke="none" opacity="0.55"/><circle cx="294" cy="166" r="8" fill="#ff8f8f" stroke="none" opacity="0.55"/>
 ${faces[d.face].svg}${hat.details || ""}
@@ -282,31 +493,46 @@ export function figureSvg(
       `<g fill="#ffffff" stroke="#ffffff" stroke-width="7" stroke-linejoin="round">${shapes(
         d,
       )
-        .map(([, p]) => `<path d="${p}"/>`)
+        .map((s) => path(s, ""))
         .join("")}</g>`,
     );
   return wrap(
     shapes(d)
-      .map(([, p], i) => `<path d="${p}" fill="${hitColor(i)}"/>`)
+      .map((s, i) => path(s, `fill="${hitColor(i)}"`))
       .join(""),
     "0 0 512 512",
     ' shape-rendering="crispEdges"',
   );
 }
 
-/** Small picture for the hat / face / item pickers. */
-export function thumbSvg(kind: "hat" | "face" | "item", id: string) {
+/** Small picture for the friend / hat / face / item pickers, drawn on the current kind of friend. */
+export function thumbSvg(
+  kind: "kind" | "hat" | "face" | "item",
+  id: string,
+  who: KindId = "person",
+) {
+  const petBox = who !== "person";
+  if (kind === "kind") {
+    const k = id as KindId;
+    return figureSvg(
+      k === "person"
+        ? { ...defaultDesign(), hat: "none" }
+        : { ...defaultDesign(k), item: "none" },
+      "full",
+      k === "person" ? "136 70 240 420" : "120 0 272 480",
+    );
+  }
   if (kind === "hat")
     return figureSvg(
-      { ...defaultDesign(), hat: id as HatId },
+      { ...defaultDesign(who), item: "none", hat: id as HatId },
       "full",
-      hats[id as HatId].box,
+      petBox ? "130 -10 252 290" : hats[id as HatId].box,
     );
   if (kind === "face")
     return figureSvg(
-      { ...defaultDesign(), hat: "none", face: id as FaceId },
+      { ...defaultDesign(who), item: "none", hat: "none", face: id as FaceId },
       "full",
-      "180 76 152 136",
+      petBox ? "150 100 212 180" : "180 76 152 136",
     );
   const it = items[id as ItemId];
   const parts = [
@@ -412,5 +638,24 @@ export const sampleDesigns: Design[] = [
     hat: "party",
     face: "grin",
     item: "balloon",
+  },
+];
+/** Ready-made pets that wander the platforms alongside the people. */
+export const samplePets: Design[] = [
+  { kind: "dog", fills: {}, hat: "none", face: "smile", item: "collar" },
+  {
+    kind: "cat",
+    fills: { item: "#1f5fbf", itemTrim: "#5bc0eb" },
+    hat: "crown",
+    face: "wink",
+    item: "bowtie",
+  },
+  { kind: "rabbit", fills: {}, hat: "party", face: "grin", item: "scarf" },
+  {
+    kind: "bear",
+    fills: { item: "#1f9d55", itemTrim: "#1f9d55" },
+    hat: "conductor",
+    face: "smile",
+    item: "scarf",
   },
 ];

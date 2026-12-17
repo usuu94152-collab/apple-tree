@@ -24,7 +24,13 @@ export const regionIds = [
   "head",
   "hat",
   "hatTrim",
+  "ears",
+  "tail",
+  "belly",
+  "muzzle",
 ] as const;
+/** Who the friend is: a block person or a pet. */
+export const kindIds = ["person", "dog", "cat", "rabbit", "bear"] as const;
 export const hatIds = [
   "conductor",
   "helmet",
@@ -41,13 +47,19 @@ export const itemIds = [
   "balloon",
   "suitcase",
   "lollipop",
+  "collar",
+  "bowtie",
+  "scarf",
 ] as const;
 export type Region = (typeof regionIds)[number];
 export type HatId = (typeof hatIds)[number];
 export type FaceId = (typeof faceIds)[number];
 export type ItemId = (typeof itemIds)[number];
+export type KindId = (typeof kindIds)[number];
 /** How the friend was dressed: lets the big screen build it in 3D. */
 export interface Design {
+  /** Missing means a person (designs sent by older tablets). */
+  kind?: KindId;
   fills: Partial<Record<Region, string>>;
   hat: HatId;
   face: FaceId;
@@ -61,6 +73,7 @@ export function cleanDesign(d: unknown): Design | undefined {
   const o = d as Record<string, unknown>;
   if (!has(hatIds, o.hat) || !has(faceIds, o.face) || !has(itemIds, o.item))
     return undefined;
+  if (o.kind !== undefined && !has(kindIds, o.kind)) return undefined;
   if (!o.fills || typeof o.fills !== "object") return undefined;
   const fills: Design["fills"] = {};
   for (const [k, v] of Object.entries(o.fills)) {
@@ -73,6 +86,7 @@ export function cleanDesign(d: unknown): Design | undefined {
     fills[k as Region] = v;
   }
   return {
+    ...(o.kind && o.kind !== "person" ? { kind: o.kind as KindId } : {}),
     fills,
     hat: o.hat as HatId,
     face: o.face as FaceId,

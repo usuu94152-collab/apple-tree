@@ -75,7 +75,8 @@ export const DrawingCanvas = forwardRef<DrawingHandle, Props>(
       );
     }, [p.flying]);
     // Tap map: every region painted in its own colour, read back to know what was tapped.
-    const shapeKey = p.design.hat + "/" + p.design.item;
+    const shapeKey =
+      (p.design.kind || "person") + "/" + p.design.hat + "/" + p.design.item;
     useEffect(() => {
       let live = true;
       hitMap.current = null;

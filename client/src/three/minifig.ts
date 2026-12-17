@@ -13,6 +13,10 @@ export interface Figure {
   armR: THREE.Group;
   head: THREE.Group;
   flag?: THREE.Mesh;
+  /** Pets pose themselves from the engine's walk cycle and sitting flag. */
+  pose?: (walk: number, sit: boolean) => void;
+  /** Called once a frame after the engine has posed the figure. */
+  update?: (t: number) => void;
   dispose: () => void;
 }
 
@@ -230,7 +234,7 @@ export function buildFigure(
     const s = mesh(STUD, col("head"));
     s.position.y = 1.25;
     head.add(s);
-  } else head.add(hat(d));
+  } else head.add(hatFor(d));
 
   // The item is held in the hand on the viewer's right, as on the tablet.
   let flag: THREE.Mesh | undefined;
@@ -254,7 +258,7 @@ export function buildFigure(
   };
 }
 
-function hat(d: Design) {
+export function hatFor(d: Design) {
   const g = new THREE.Group();
   const main = plastic(colorOf(d, "hat")),
     trim =

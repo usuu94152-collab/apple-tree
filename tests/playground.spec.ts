@@ -310,3 +310,83 @@ test("drawing upwards never sends; ready drag can cancel or launch", async ({
   );
   await context.close();
 });
+
+test("pets: pick a dog, paint its ears, dress it and send it to the station", async ({
+  page,
+  browser,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/display?lite");
+  await expect(page.getByLabel("놀이방 코드")).toHaveText(/\d{6}/, {
+    timeout: 90_000,
+  });
+  const room = await page.getByLabel("놀이방 코드").innerText();
+  const context = await browser.newContext({
+    viewport: { width: 820, height: 1180 },
+  });
+  const draw = await context.newPage();
+  draw.on("pageerror", (e) => errors.push(e.message));
+  const sent: string[] = [];
+  draw.on("websocket", (ws) =>
+    ws.on("framesent", (f) => {
+      const text = String(f.payload);
+      if (text.includes("send-artwork")) sent.push(text);
+    }),
+  );
+  await draw.goto("/draw?room=" + room);
+  await expect(draw.getByLabel(PAPER)).toBeVisible();
+  // The friend tab is open first; pets get neck pieces and no hairdos.
+  await draw.getByRole("button", { name: "강아지", exact: true }).click();
+  await expect(
+    draw.getByRole("button", { name: "강아지", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await draw.getByRole("tab", { name: /모자/ }).click();
+  await expect(
+    draw.getByRole("button", { name: "양갈래 머리", exact: true }),
+  ).toHaveCount(0);
+  await draw.getByRole("button", { name: "파티 모자", exact: true }).click();
+  await draw.getByRole("tab", { name: /소품/ }).click();
+  await expect(
+    draw.getByRole("button", { name: "신호 깃발", exact: true }),
+  ).toHaveCount(0);
+  await draw.getByRole("button", { name: "나비넥타이", exact: true }).click();
+  await draw.getByRole("button", { name: "보라", exact: true }).click();
+  await draw.mouse.click(...(await at(draw, 160, 190))); // floppy ear
+  await draw.screenshot({ path: "test-results/pet-tablet.png" });
+  await draw.getByRole("button", { name: "✓ 다 만들었어요" }).click();
+  await fling(draw);
+  await expect(draw.getByRole("status")).toContainText("짜잔", {
+    timeout: 30_000,
+  });
+  expect(sent).toHaveLength(1);
+  const msg = JSON.parse(sent[0].slice(sent[0].indexOf("[")))[1];
+  expect(msg.design).toMatchObject({
+    kind: "dog",
+    hat: "party",
+    item: "bowtie",
+    fills: { ears: "#8e5cd9" },
+  });
+  const { data } = await sharp(
+    Buffer.from(msg.imageData.split(",")[1], "base64"),
+  )
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const px = (x: number, y: number) => [
+    ...data.slice((y * 512 + x) * 4, (y * 512 + x) * 4 + 4),
+  ];
+  expect(px(160, 190)).toEqual([142, 92, 217, 255]); // purple ear
+  // The next friend stays a dog until another kind is picked.
+  await draw.waitForTimeout(1300);
+  await draw.getByRole("tab", { name: /친구/ }).click();
+  await expect(
+    draw.getByRole("button", { name: "강아지", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(8000);
+  await page.screenshot({
+    path: "test-results/pet-world.png",
+    timeout: 120_000,
+  });
+  expect(errors).toEqual([]);
+  await context.close();
+});
