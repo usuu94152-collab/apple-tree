@@ -10,7 +10,7 @@
     "dev": "concurrently -k \"tsx watch server/src/index.ts\" \"vite --host 0.0.0.0\"",
     "build": "tsc --noEmit && vite build && esbuild server/src/index.ts --platform=node --packages=external --format=esm --bundle --outfile=dist/server.js",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/server.test.ts",
+    "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

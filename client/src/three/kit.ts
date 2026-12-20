@@ -40,9 +40,9 @@ export function plastic(
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color,
-      roughness: opts.rough ?? 0.3,
+      roughness: opts.rough ?? (opts.metal ? 0.26 : 0.235),
       metalness: opts.metal ?? 0,
-      envMapIntensity: 0.7,
+      envMapIntensity: 0.85,
     });
     materials.set(key, m);
   }
@@ -50,11 +50,12 @@ export function plastic(
 }
 export const glass = new THREE.MeshStandardMaterial({
   color: C.glass,
-  roughness: 0.05,
-  metalness: 0.1,
+  roughness: 0.12,
+  metalness: 0,
+  depthWrite: false,
   transparent: true,
-  opacity: 0.35,
-  envMapIntensity: 1.2,
+  opacity: 0.31,
+  envMapIntensity: 1.55,
 });
 
 const boxes = new Map<string, THREE.BufferGeometry>();
@@ -227,3 +228,38 @@ export const puffTexture = (() => {
       c.fillRect(0, 0, 64, 64);
     }));
 })();
+
+/** Bake the soft contact along the baseplate into the tabletop, even in lite mode. */
+export function tabletop(
+  color: string,
+  halfWidth: number,
+  back: number,
+  front: number,
+  height = -3.8,
+) {
+  const size = 700;
+  const map = canvasTexture(1024, 1024, (ctx) => {
+    ctx.scale(1024 / size, 1024 / size);
+    ctx.translate(size / 2, size / 2);
+    const light = ctx.createRadialGradient(-25, -35, 0, 0, 0, 165);
+    light.addColorStop(0, "#fffefa");
+    light.addColorStop(0.6, "#e9e4e5");
+    light.addColorStop(1, "#ac9fae");
+    ctx.fillStyle = light;
+    ctx.fillRect(-size / 2, -size / 2, size, size);
+    ctx.fillStyle = "#46344a";
+    ctx.shadowColor = "#241729b0";
+    ctx.shadowBlur = 13;
+    ctx.shadowOffsetY = 3;
+    ctx.fillRect(-halfWidth, back, 2 * halfWidth, front - back);
+  });
+  const table = mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshStandardMaterial({ color, map, roughness: 0.8 }),
+    false,
+    true,
+  );
+  table.rotation.x = -Math.PI / 2;
+  table.position.y = height;
+  return table;
+}

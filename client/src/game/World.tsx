@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { lightStudio, platformShadows } from "../three/lighting";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
@@ -20,6 +20,8 @@ import {
   samplePets,
   svgUrl,
 } from "../objects/figure";
+import { createSky, Sky } from "../three/sky";
+import { shots } from "./shots";
 import { play } from "./sound";
 import { puffTexture } from "../three/kit";
 import { Figure, buildFigure } from "../three/minifig";
@@ -33,6 +35,7 @@ import { cablecarStage } from "../three/cablecar";
 import { busStage } from "../three/busstop";
 import { themeparkStage } from "../three/themepark";
 import { airportStage } from "../three/airport";
+import { winterStage } from "../three/winter";
 
 type State =
   | "arriving"
@@ -50,7 +53,6 @@ interface Friend {
   id: string;
   fig: Figure;
   state: State;
-  vy: number;
   spin: number;
   bounced: boolean;
   t0: number;
@@ -167,7 +169,7 @@ export function World({
   useEffect(() => {
     const c = canvas.current!;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // ?lite: no post effects and smaller shadows (weak TVs, software rendering).
+    // ?lite: no post effects or shadow maps (weak TVs, software rendering).
     const lite = new URLSearchParams(location.search).has("lite");
     let disposed = false,
       resetVersion = 0;
@@ -194,6 +196,8 @@ export function World({
                 ? themeparkStage()
                 : stageId === "airport"
                   ? airportStage()
+                : stageId === "winter"
+                  ? winterStage()
                   : stationStage();
     // Only the train and its riders are cut at the tunnel mouths, so the rest of the scene stays whole.
     renderer.localClippingEnabled = !!stage.clip;
@@ -209,10 +213,21 @@ export function World({
       });
     };
     const scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.45;
+    const environment = lightStudio(renderer, scene, stageId, lite);
+    const contacts = platformShadows(scene, stage.platformY);
     const sun = stage.setupLights(scene, lite);
+    const shot = shots(stage, reduce);
+    const sky = createSky(scene, sun, stageId, reduce, lite);
+    const settings = (e: Event) =>
+      sky.configure((e as CustomEvent<Sky>).detail);
+    let savePhoto = false;
+    const capture = () => {
+      savePhoto = true;
+    };
+    if (!demo) {
+      window.addEventListener("sky", settings);
+      window.addEventListener("capture", capture);
+    }
     const P = { y: stage.platformY };
 
     const camera = new THREE.PerspectiveCamera(28, 1, 1, 700);
@@ -351,6 +366,21 @@ export function World({
       }
     };
 
+    const welcome = (f: Friend, now: number) => {
+      f.wave = now + 1.8;
+      if (demo || reduce) return;
+      if (!touches.size && view.wantZoom === 1) shot.follow(f.fig.root);
+      bubble(f, "✨");
+      for (const other of friends) {
+        if (
+          other !== f &&
+          other.state === "waiting" &&
+          other.fig.root.position.distanceTo(f.fig.root.position) < 10
+        )
+          other.wave = now + 1.6;
+      }
+    };
+
     const add = async (a: Artwork, restored = false) => {
       // Drawn planes are not friends: the stage flies them itself.
       if (a.design && isPlane(a.design)) {
@@ -396,8 +426,7 @@ export function World({
           id: a.messageId,
           fig,
           state: "falling",
-          vy: 0,
-          spin: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4),
+          spin: Math.random() < 0.5 ? -1 : 1,
           bounced: false,
           t0: now,
           seat: -1,
@@ -471,12 +500,16 @@ export function World({
       friends.splice(friends.indexOf(f), 1);
     };
     const reset = () => {
+      shot.switchRide(false);
       resetVersion++;
       stage.fleet?.clear();
       for (const f of [...friends]) remove(f);
       seats.fill(null);
       benchTaken.fill(null);
-      for (const b of bubbles.splice(0)) b.s.removeFromParent();
+      for (const b of bubbles.splice(0)) {
+        b.s.removeFromParent();
+        b.s.material.dispose();
+      }
     };
     const leave = (f: Friend, now: number) => {
       if (f.state === "riding") {
@@ -824,6 +857,10 @@ export function World({
       }
     };
 
+    // Sample the trajectory by elapsed time, even when a slow TV skips frames.
+    const gravity = 70;
+    const impact = Math.sqrt((2 * (48 - P.y)) / gravity);
+    const rebound = impact * 0.5; // rebound velocity is 25% of impact speed
     const updateFriend = (f: Friend, now: number, dt: number, idx: number) => {
       const r = f.fig.root,
         t = now - f.t0;
@@ -841,42 +878,49 @@ export function World({
       if (f.state === "arriving") {
         if (follow(f, dt, now)) {
           f.path = undefined;
-          choose(f, now, f.rides === 0);
+          // Back from a flight (the jet bridge): no welcome, just play.
+          if (f.rides > 0) choose(f, now);
+          else {
+            welcome(f, now);
+            choose(f, now, true);
+          }
         }
         return;
       }
       if (f.state === "falling") {
-        f.vy -= 70 * dt;
-        r.position.y += f.vy * dt;
-        r.rotation.y += f.spin * dt;
-        r.rotation.z = Math.sin(t * 6) * 0.25;
-        pose(f.fig, t * 9);
-        if (r.position.y <= P.y) {
-          r.position.y = P.y;
-          if (!f.bounced && f.vy < -12) {
-            f.bounced = true;
-            f.vy = -f.vy * 0.25;
-            play("land");
-            for (let i = 0; i < 8; i++) {
-              const a = (i / 8) * Math.PI * 2;
-              puff(
-                r.position
-                  .clone()
-                  .add(new THREE.Vector3(Math.cos(a), 0.4, Math.sin(a))),
-                new THREE.Vector3(Math.cos(a) * 3, 0.8, Math.sin(a) * 3),
-                1.2,
-                0.7,
-                "#e9e4da",
-                1.2,
-              );
-            }
-          } else {
-            r.rotation.z = 0;
-            f.vy = 0;
-            ack(f);
-            choose(f, now, true);
-            sparkle(r.position.clone().add(new THREE.Vector3(0, 4, 0)));
+        const elapsed = Math.max(0, t);
+        const bounce = Math.min(rebound, Math.max(0, elapsed - impact));
+        const progress = Math.min(1, elapsed / (impact + rebound));
+        r.position.y =
+          elapsed < impact
+            ? 48 - 0.5 * gravity * elapsed ** 2
+            : P.y + 0.5 * gravity * bounce * (rebound - bounce);
+        r.rotation.y = f.spin * 2 * Math.PI * ease(progress);
+        r.rotation.z = Math.sin(elapsed * 6) * 0.25 * (1 - progress);
+        pose(f.fig, elapsed * 9);
+        if (elapsed >= impact && !f.bounced) {
+          f.bounced = true;
+          play("land");
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            puff(
+              new THREE.Vector3(r.position.x, P.y, r.position.z).add(
+                new THREE.Vector3(Math.cos(a), 0.4, Math.sin(a)),
+              ),
+              new THREE.Vector3(Math.cos(a) * 3, 0.8, Math.sin(a) * 3),
+              1.2,
+              0.7,
+              "#e9e4da",
+              1.2,
+            );
           }
+        }
+        if (progress === 1) {
+          r.rotation.y = 0;
+          welcome(f, now);
+          ack(f);
+          choose(f, now, true);
+          sparkle(r.position.clone().add(new THREE.Vector3(0, 4, 0)));
         }
         return;
       }
@@ -990,7 +1034,7 @@ export function World({
     const MAX_ZOOM = 4;
     // Less miniature blur when zoomed in, so close-ups stay sharp.
     const blur = () => {
-      const k = 2.4 / Math.max(1, view.zoom * 0.9);
+      const k = shot.riding ? 0 : 1.55 / Math.max(1, view.zoom * 0.9);
       hTilt.uniforms.h.value = k / (w * renderer.getPixelRatio());
       vTilt.uniforms.v.value = k / (h * renderer.getPixelRatio());
     };
@@ -1035,10 +1079,12 @@ export function World({
       if (view.wantZoom === 1) view.wantPan.set(0, 0, 0);
       clampPan();
     };
+    let overviewFov = camera.fov;
     const frame = () => {
       const aspect = w / h;
       camera.aspect = aspect;
       baseTarget.copy(stage.frame(camera, aspect));
+      overviewFov = camera.fov;
       baseOffset.copy(camera.position).sub(baseTarget);
       camera.updateProjectionMatrix();
       blur();
@@ -1135,6 +1181,25 @@ export function World({
       socket.on("artwork", add).on("reset", reset);
     }
 
+    // A nearby pair exchanges greetings without changing its queue or seat.
+    let nextHello = 0;
+    const greet = (now: number) => {
+      if (reduce || now < nextHello) return;
+      nextHello = now + 7;
+      const nearby = friends.filter(
+        (f) => f.state === "waiting" || f.state === "idle",
+      );
+      if (nearby.length < 2) return;
+      const a = nearby[Math.floor(Math.random() * nearby.length)];
+      const b = nearby.find(
+        (f) =>
+          f !== a && f.fig.root.position.distanceTo(a.fig.root.position) < 7,
+      );
+      if (!b) return;
+      a.wave = b.wave = now + 1.7;
+      bubble(a, "👋");
+      bubble(b, "💛");
+    };
     let last = performance.now() / 1000;
     const started = last,
       times: number[] = [];
@@ -1144,11 +1209,22 @@ export function World({
         dt = Math.min(real, 0.25);
       last = now;
       updateTrain(now, dt);
+      greet(now);
+      sky.update(now, dt);
+      contacts.begin();
+      if (master) contacts.place(master.root);
       const wait = waiting();
       for (const f of [...friends]) {
         updateFriend(f, now, dt, wait.indexOf(f));
         f.fig.update?.(now);
+        if (
+          f.state === "waiting" ||
+          f.state === "walking" ||
+          f.state === "idle"
+        )
+          contacts.place(f.fig.root, f.fig.body.position.y);
       }
+      contacts.finish();
       stage.update(now, dt, {
         mode: train.mode,
         doors: train.doors,
@@ -1208,6 +1284,13 @@ export function World({
       }
       target.copy(baseTarget).add(view.pan);
       camera.position.copy(target).addScaledVector(baseOffset, 1 / view.zoom);
+      const fov = shot.riding ? 64 : overviewFov;
+      if (camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+        blur();
+      }
+      shot.update(camera, target, now, train.s, lead.length / 2 + 0.6);
       camera.lookAt(target);
       // Only after loading has settled, and only if it stays slow, drop the post effects once.
       // Shadows stay on; they are what makes the scene read as real.
@@ -1226,6 +1309,17 @@ export function World({
       }
       if (fancy) composer.render();
       else renderer.render(scene, camera);
+      if (savePhoto) {
+        savePhoto = false;
+        c.toBlob((blob) => {
+          if (!blob) return;
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = "swoosh-" + stageId + "-" + Date.now() + ".png";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+        });
+      }
     });
 
     const ray = new THREE.Raycaster(),
@@ -1273,6 +1367,7 @@ export function World({
       dragged = false,
       lastTap = 0;
     const down = (e: PointerEvent) => {
+      if (shot.riding) shot.switchRide(false);
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 1) {
         downAt = { x: e.clientX, y: e.clientY };
@@ -1288,6 +1383,7 @@ export function World({
       const prev = touches.get(e.pointerId);
       if (!prev || !zoomable) return;
       const cur = { x: e.clientX, y: e.clientY };
+      shot.switchRide(false);
       if (touches.size === 2) {
         const [a, b] = [...touches.entries()].map(([id, p]) =>
           id === e.pointerId ? cur : p,
@@ -1320,6 +1416,7 @@ export function World({
         // Double tap: zoom in there, or back out.
         const now = performance.now();
         if (zoomable && now - lastTap < 320) {
+          shot.switchRide(false);
           if (view.wantZoom > 1.2) zoomAt(1 / view.wantZoom);
           else zoomAt(2.5, e.clientX, e.clientY);
           lastTap = 0;
@@ -1330,14 +1427,42 @@ export function World({
     const wheel = (e: WheelEvent) => {
       if (!zoomable) return;
       e.preventDefault();
+      shot.switchRide(false);
       zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
     };
     const button = (e: Event) => {
       const what = (e as CustomEvent<string>).detail;
+      shot.switchRide(what === "ride");
+      if (what === "ride") return;
       if (what === "in") zoomAt(1.5);
       else if (what === "out") zoomAt(1 / 1.5);
       else zoomAt(1 / view.wantZoom);
     };
+    const command = ({
+      messageId,
+      action,
+    }: {
+      messageId: string;
+      action: string;
+    }) => {
+      const f = friends.find((x) => x.id === messageId);
+      if (!f) return;
+      const now = performance.now() / 1000;
+      if (action === "find") shot.follow(f.fig.root, true);
+      if (action === "wave") f.wave = now + 2;
+      if (action === "dance" && !reduce) {
+        f.hit = now;
+        f.spinAt = now;
+      }
+      const emoji =
+        action === "heart" ? "❤️" : action === "dance" ? "🎵" : "👋";
+      const old = bubbles.find((b) => b.f === f);
+      if (old) {
+        old.s.material.map = bubbleTexture(emoji);
+        old.life = 1.8;
+      } else bubble(f, emoji);
+    };
+    if (!demo) socket.on("friend-action", command);
     c.addEventListener("pointerdown", down);
     c.addEventListener("pointermove", move);
     c.addEventListener("pointerup", up);
@@ -1350,17 +1475,27 @@ export function World({
       c.removeEventListener("pointercancel", up);
       c.removeEventListener("wheel", wheel);
       window.removeEventListener("world-zoom", button);
+      socket.off("friend-action", command);
       disposed = true;
       renderer.setAnimationLoop(null);
       observer.disconnect();
       c.removeEventListener("pointerdown", down);
       if (demo)
         for (const t of JSON.parse(c.dataset.timers || "[]"))
-          (clearTimeout(t), clearInterval(t));
+          clearTimeout(t), clearInterval(t);
       else socket.off("artwork", add).off("reset", reset);
       for (const f of [...friends]) remove(f);
+      for (const b of bubbles) b.s.material.dispose();
+      driver?.dispose();
+      master?.dispose();
       composer.dispose();
-      pmrem.dispose();
+      window.removeEventListener("sky", settings);
+      window.removeEventListener("capture", capture);
+      sky.dispose();
+      contacts.dispose();
+      environment.dispose();
+      sun.shadow.dispose();
+      for (const pass of composer.passes) pass.dispose();
       renderer.dispose();
     };
   }, [initial, demo, stageId, zoomable]);
@@ -1381,6 +1516,8 @@ export function World({
                   ? "블록 친구들이 롤러코스터를 타는 놀이공원"
                   : stageId === "airport"
                     ? "블록 친구들이 비행기를 타는 공항"
+                  : stageId === "winter"
+                    ? "블록 친구들이 썰매를 타는 눈꽃마을"
                     : "블록 친구들이 기차를 타는 기차역"
       }
     />

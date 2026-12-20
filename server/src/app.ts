@@ -10,6 +10,9 @@ import {
   objectTypes,
   cleanDesign,
   stageIds,
+  actions,
+  policies,
+  StagePolicy,
   StageId,
   MAX_IMAGE_BYTES,
   MAX_OBJECTS,
@@ -21,6 +24,7 @@ interface Room {
   artworks: Artwork[];
   seen: Map<string, boolean>;
   stage?: StageId;
+  policy?: StagePolicy;
 }
 export function createApp() {
   const app = express(),
@@ -98,6 +102,7 @@ export function createApp() {
         token: r.token,
         artworks: r.artworks,
         stage: r.stage,
+        policy: r.policy,
       });
       participants(p.roomId);
     });
@@ -116,6 +121,7 @@ export function createApp() {
         ok: true,
         roomId: p.roomId,
         stage: rooms.get(p.roomId)!.stage,
+        policy: rooms.get(p.roomId)!.policy,
       });
       participants(p.roomId);
     });
@@ -168,6 +174,7 @@ export function createApp() {
           design: cleanDesign(p.design),
           timestamp: Date.now(),
         };
+        s.data.friend = a.messageId;
         r.artworks.push(a);
         if (r.artworks.length > MAX_OBJECTS) r.artworks.shift();
         r.seen.set(a.messageId, false);
@@ -180,10 +187,38 @@ export function createApp() {
         s.data.busy = false;
       }
     });
-    // Anyone in the room (big screen or tablet) may pick the place; everyone hears it.
+    s.on("friend-action", (p: any, ack: unknown) => {
+      const r = rooms.get(s.data.roomId);
+      const messageId = s.data.friend;
+      if (
+        !r?.display ||
+        s.data.role !== "draw" ||
+        !messageId ||
+        !r.artworks.some((a) => a.messageId === messageId)
+      )
+        return fail(ack, "친구를 먼저 보내 주세요.");
+      if (
+        !actions.includes(p?.action) ||
+        Date.now() - (s.data.lastAction || 0) < 450
+      )
+        return fail(ack, "잠깐 기다렸다 다시 눌러 주세요.");
+      s.data.lastAction = Date.now();
+      io.to(r.display).emit("friend-action", { messageId, action: p.action });
+      reply(ack, { ok: true });
+    });
+    s.on("stage-policy", (p: any, ack: unknown) => {
+      const r = rooms.get(s.data.roomId);
+      if (r?.display !== s.id || !policies.includes(p?.policy))
+        return fail(ack, "보호자 화면에서만 가능해요.");
+      r.policy = p.policy;
+      io.to(s.data.roomId).emit("stage-policy", r.policy);
+      reply(ack, { ok: true });
+    });
     s.on("set-stage", (p: any, ack: unknown) => {
       const r = rooms.get(s.data.roomId);
       if (!r || !s.data.role) return fail(ack, "놀이방에 먼저 연결해 주세요.");
+      if (r.policy === "locked" || (r.policy === "tv" && r.display !== s.id))
+        return fail(ack, "보호자가 장소를 고정했어요.");
       if (!stageIds.includes(p?.stage))
         return fail(ack, "장소를 확인해 주세요.");
       r.stage = p.stage;

@@ -391,6 +391,58 @@ test("pets: pick a dog, paint its ears, dress it and send it to the station", as
   await context.close();
 });
 
+test("winter sled, saved friends, remote controls, stage lock and a clean photo", async ({
+  page,
+  browser,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/display?lite&stage=winter");
+  const code = page.getByLabel("놀이방 코드");
+  await expect(code).toHaveText(/\d{6}/, { timeout: 90000 });
+  const tablet = await browser.newPage({
+    viewport: { width: 820, height: 1180 },
+  });
+  tablet.on("pageerror", (e) => errors.push(e.message));
+  await tablet.goto("/draw?room=" + (await code.innerText()).trim());
+  await expect(tablet.getByLabel(PAPER)).toBeVisible({ timeout: 30000 });
+  await tablet.getByRole("button", { name: "💾 저장" }).click();
+  await expect(tablet.getByRole("status")).toContainText("저장했어요");
+  await tablet.getByRole("button", { name: "📚 앨범" }).click();
+  tablet.once("dialog", (d) => d.accept());
+  await tablet.getByRole("button", { name: "친구 1 불러오기" }).click();
+  await tablet.getByRole("button", { name: "✓ 다 만들었어요" }).click();
+  await fling(tablet);
+  await expect(tablet.getByRole("status")).toContainText("눈꽃마을", {
+    timeout: 30000,
+  });
+  await tablet.getByRole("button", { name: "❤️ 하트" }).click();
+  await page.getByRole("button", { name: "보호자 설정" }).click();
+  await page.getByLabel("장소 변경").selectOption("tv");
+  await expect(tablet.getByRole("button", { name: /🚂 기차역/ })).toBeDisabled({
+    timeout: 20000,
+  });
+  await page.getByLabel("날씨").selectOption("snow");
+  await page.getByRole("button", { name: "🌙 밤으로" }).click();
+  const photo = page.waitForEvent("download", { timeout: 90000 });
+  await page.getByRole("button", { name: "📷 사진 저장" }).click();
+  const file = await photo;
+  expect(file.suggestedFilename()).toMatch(/^swoosh-winter-.*png$/);
+  const meta = await sharp(await file.path()).metadata();
+  expect(meta.width).toBe(800);
+  await file.saveAs("test-results/winter-night.png");
+  await page.getByRole("button", { name: "탑승 시점" }).click();
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "test-results/ride.png", timeout: 90000 });
+  await page.getByRole("button", { name: "전체 보기" }).click();
+  await page.getByRole("button", { name: /🚂 기차역/ }).click();
+  await expect(page.getByLabel("블록 친구들이 기차를 타는 기차역")).toBeVisible(
+    { timeout: 90000 },
+  );
+  expect(errors).toEqual([]);
+  await tablet.close();
+});
+
 test("planes: paint a plane, send it and the big screen opens the airport", async ({
   page,
   browser,

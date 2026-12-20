@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Artwork } from "../../../shared/protocol";
+import type { Sky } from "../three/sky";
+import { Artwork, StagePolicy } from "../../../shared/protocol";
 import { socket, request } from "../network/socket";
 import { World } from "../game/World";
 import { setSound, soundEnabled } from "../game/sound";
@@ -11,7 +12,7 @@ import {
   startMusic,
   stopMusic,
 } from "../game/music";
-import { StageId, stageIds, stageNames } from "../three/stage";
+import { StageId, stageIds, stageNames, vehicles } from "../three/stage";
 function savedStage(): StageId {
   const q = new URLSearchParams(location.search).get("stage");
   if (stageIds.includes(q as StageId)) return q as StageId;
@@ -24,6 +25,8 @@ function savedStage(): StageId {
   return "station";
 }
 export function Display() {
+  const [policy, setPolicy] = useState<StagePolicy>("all");
+  const [sky, setSky] = useState<Sky>({ night: false, weather: "local" });
   const [room, setRoom] = useState(""),
     [qr, setQR] = useState(""),
     [error, setError] = useState("놀이터를 준비하고 있어요…"),
@@ -38,6 +41,9 @@ export function Display() {
     [music, setMusicOn] = useState(musicEnabled());
   // Each place has its own tune; music starts with the first tap (browser rule).
   useEffect(() => setTune(stage), [stage]);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("sky", { detail: sky }));
+  }, [sky, stage, initial]);
   useEffect(() => {
     const go = () => startMusic();
     window.addEventListener("pointerdown", go);
@@ -88,6 +94,7 @@ export function Display() {
         seen.current = [...(r.artworks || [])];
         setInitial(r.artworks || []);
         // A place picked from a tablet wins; otherwise tell the room ours.
+        setPolicy(r.policy || "all");
         if (r.stage) switchTo(r.stage);
         else
           void request("set-stage", { stage: current.current }).catch(() => {});
@@ -126,6 +133,7 @@ export function Display() {
       .on("room-closed", end)
       .on("artwork", remember)
       .on("stage", picked)
+      .on("stage-policy", setPolicy)
       .on("reset", forget);
     socket.connect();
     return () => {
@@ -137,6 +145,7 @@ export function Display() {
         .off("room-closed", end)
         .off("artwork", remember)
         .off("stage", picked)
+        .off("stage-policy", setPolicy)
         .off("reset", forget);
       socket.disconnect();
     };
@@ -167,6 +176,7 @@ export function Display() {
           [
             ["in", "＋", "확대"],
             ["out", "－", "축소"],
+            ["ride", "🎥", "탑승 시점"],
             ["reset", "⤢", "전체 보기"],
           ] as const
         ).map(([what, icon, label]) => (
@@ -188,10 +198,10 @@ export function Display() {
         {stageIds.map((id) => (
           <button
             key={id}
+            disabled={policy === "locked"}
             aria-pressed={stage === id}
             className={stage === id ? "on" : ""}
             onClick={() => {
-              switchTo(id);
               void request("set-stage", { stage: id }).catch(() => {});
             }}
           >
@@ -216,6 +226,49 @@ export function Display() {
       {menu && (
         <section className="parent-menu">
           <strong>보호자 설정</strong>
+          <label>
+            장소 변경{" "}
+            <select
+              value={policy}
+              onChange={(e) =>
+                void request("stage-policy", { policy: e.target.value }).catch(
+                  () => setError("연결을 확인해 주세요."),
+                )
+              }
+            >
+              <option value="all">모두 가능</option>
+              <option value="tv">큰 화면만</option>
+              <option value="locked">현재 장소 고정</option>
+            </select>
+          </label>
+          <label>
+            날씨{" "}
+            <select
+              value={sky.weather}
+              onChange={(e) =>
+                setSky({ ...sky, weather: e.target.value as Sky["weather"] })
+              }
+            >
+              <option value="local">장소별 효과</option>
+              <option value="clear">맑음</option>
+              <option value="rain">비</option>
+              <option value="snow">눈</option>
+            </select>
+          </label>
+          <button
+            aria-pressed={sky.night}
+            onClick={() => setSky({ ...sky, night: !sky.night })}
+          >
+            {sky.night ? "☀️ 낮으로" : "🌙 밤으로"}
+          </button>
+          <button
+            onClick={() => {
+              setMenu(false);
+              window.dispatchEvent(new Event("capture"));
+            }}
+          >
+            📷 사진 저장
+          </button>
           <button
             onClick={() =>
               void document.documentElement
@@ -239,7 +292,7 @@ export function Display() {
             ▦ 방 코드 {room}
           </button>
           <button onClick={() => void control("reset-room")}>
-            ↶ 기차역 비우기
+            ↶ {stageNames[stage].split(" ")[1]} 비우기
           </button>
           <button onClick={() => void control("close-room")}>
             놀이방 종료
@@ -250,13 +303,13 @@ export function Display() {
         <section
           className={"room-panel " + (count > 0 && !showCode ? "compact" : "")}
         >
-          <div className="eyebrow">🚉 슝슝역 승차권</div>
+          <div className="eyebrow">{stageNames[stage]} 승차권</div>
           {count === 0 || showCode ? (
             <>
               <h1>
                 블록 친구를 꾸며서
                 <br />
-                기차역으로, 슝!
+                {stageNames[stage]} 출발!
               </h1>
               <p>
                 태블릿으로 QR 코드를 찍거나
@@ -286,8 +339,8 @@ export function Display() {
       )}
       <div className="display-bottom">
         {count > 0
-          ? "친구나 기차를 톡! 눌러 보세요 🚂"
-          : "블록 친구를 꾸며서 날려 보내면 기차역에 도착해요 🚂"}
+          ? `친구와 ${vehicles[stage]} 위를 톡 눌러 보세요`
+          : `친구를 꾸며서 보내면 ${stageNames[stage]} 도착!`}
         <button
           onClick={() => {
             setAudio(!sound);
