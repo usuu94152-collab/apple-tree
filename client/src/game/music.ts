@@ -606,6 +606,31 @@ const galop: Tune = {
   ],
 };
 
+/** Up, up and away: a breezy jet-age tune for the airport. */
+const skyway: Tune = {
+  bpm: 126,
+  meter: 4,
+  chords: ["C", "Am", "F", "G7", "C", "Am", "Dm", "G7", "F", "G7", "C", "Am", "F", "G7", "C", "C"] as Chord[],
+  melody: [
+    ["E5", 1], ["G5", 1], ["C6", 1.5], ["B5", 0.5],
+    ["A5", 2], ["E5", 1], ["C5", 1],
+    ["F5", 1], ["A5", 1], ["C6", 1], ["A5", 1],
+    ["G5", 3], ["-", 1],
+    ["E5", 0.5], ["F5", 0.5], ["G5", 1], ["C6", 1], ["E6", 1],
+    ["D6", 1], ["C6", 1], ["A5", 2],
+    ["F5", 1], ["A5", 1], ["D6", 1], ["C6", 1],
+    ["B5", 3], ["-", 1],
+    ["A5", 1], ["C6", 1], ["F6", 1.5], ["E6", 0.5],
+    ["D6", 1], ["B5", 1], ["G5", 2],
+    ["E6", 1], ["D6", 0.5], ["C6", 0.5], ["G5", 1], ["E5", 1],
+    ["A5", 2], ["C6", 2],
+    ["C6", 1], ["A5", 1], ["F5", 1], ["A5", 1],
+    ["G5", 1], ["B5", 1], ["D6", 1], ["F6", 1],
+    ["E6", 1.5], ["D6", 0.5], ["C6", 2],
+    ["C6", 2], ["-", 2],
+  ],
+};
+
 export const tunes = {
   station: waltz,
   subway: march,
@@ -613,6 +638,7 @@ export const tunes = {
   cablecar: autumn,
   busstop: spring,
   themepark: galop,
+  airport: skyway,
 };
 export type TuneId = keyof typeof tunes;
 

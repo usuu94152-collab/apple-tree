@@ -3,6 +3,7 @@
 // train and the friends the same way on every stage.
 import * as THREE from "three";
 import type { Vehicle } from "./train";
+import type { Design } from "../objects/figure";
 
 import { StageId, stageIds as ids } from "../../../shared/protocol";
 export type { StageId };
@@ -14,6 +15,7 @@ export const stageNames: Record<StageId, string> = {
   cablecar: "🚡 케이블카",
   busstop: "🚌 버스정류장",
   themepark: "🎢 놀이공원",
+  airport: "✈️ 공항",
 };
 
 export interface Path {
@@ -27,6 +29,13 @@ export type TrainMode =
   | "stopped"
   | "closing"
   | "leaving";
+
+/** Drawn vehicles a stage looks after itself (the airport's planes). */
+export interface Fleet {
+  add: (id: string, d: Design, picture: HTMLImageElement, restored: boolean) => void;
+  has: (id: string) => boolean;
+  clear: () => void;
+}
 
 export interface Stage {
   id: StageId;
@@ -50,6 +59,8 @@ export interface Stage {
     pitch?: number;
     roll?: number;
   };
+  /** Where the train starts (default: about halfway round). */
+  startAt?: number;
   /** Stop at the platform every time round, even with nobody waiting. */
   alwaysStop?: boolean;
   /** Shortest stay at the platform in seconds (default 2.5). */
@@ -74,6 +85,14 @@ export interface Stage {
   /** Where a friend walks to before hopping into this seat (world). */
   boardPoint: (seat: THREE.Vector3) => THREE.Vector3;
   alightPoint: (seat: THREE.Vector3) => THREE.Vector3;
+  /** Walk through these points (e.g. along a jet bridge) before the boardPoint. */
+  boardVia?: THREE.Vector3[];
+  /** And back through these after getting off. */
+  alightVia?: THREE.Vector3[];
+  /** Who drives and who stands on the platform, if not the train crew. */
+  crew?: { driver?: Design; master?: Design; driverYaw?: number; wave?: boolean };
+  /** Drawn vehicles (not friends) handled by the stage itself. */
+  fleet?: Fleet;
   exitPath: (from: THREE.Vector3) => Path;
   hopHeight: number;
   /** Bench seats: where a sitting friend's feet-origin goes, which way they face, where they step from. */

@@ -14,6 +14,7 @@ import {
   Design,
   defaultDesign,
   figureSvg,
+  isPlane,
   loadImage,
   sampleDesigns,
   samplePets,
@@ -31,6 +32,7 @@ import { spaceportStage } from "../three/spaceport";
 import { cablecarStage } from "../three/cablecar";
 import { busStage } from "../three/busstop";
 import { themeparkStage } from "../three/themepark";
+import { airportStage } from "../three/airport";
 
 type State =
   | "arriving"
@@ -190,7 +192,9 @@ export function World({
               ? busStage()
               : stageId === "themepark"
                 ? themeparkStage()
-                : stationStage();
+                : stageId === "airport"
+                  ? airportStage()
+                  : stationStage();
     // Only the train and its riders are cut at the tunnel mouths, so the rest of the scene stays whole.
     renderer.localClippingEnabled = !!stage.clip;
     const clipObject = (o: THREE.Object3D) => {
@@ -256,7 +260,7 @@ export function World({
       );
     const STOP = stage.stopAt(offsets);
     const train = {
-      s: STOP + LOOP * 0.45,
+      s: stage.startAt ?? STOP + LOOP * 0.45,
       v: 0,
       doors: 0,
       mode: "cruise" as TrainMode,
@@ -348,6 +352,27 @@ export function World({
     };
 
     const add = async (a: Artwork, restored = false) => {
+      // Drawn planes are not friends: the stage flies them itself.
+      if (a.design && isPlane(a.design)) {
+        if (stage.fleet?.has(a.messageId) || loading.has(a.messageId)) {
+          if (!demo) socket.emit("artwork-ready", { messageId: a.messageId });
+          return;
+        }
+        loading.add(a.messageId);
+        const version = resetVersion;
+        try {
+          const img = await loadImage(a.imageData);
+          if (disposed || version !== resetVersion) return;
+          const design = cleanDesign(a.design);
+          if (design) stage.fleet?.add(a.messageId, design, img, restored);
+          if (!demo) socket.emit("artwork-ready", { messageId: a.messageId });
+        } catch {
+          /* No arrival confirmation if the picture cannot be decoded. */
+        } finally {
+          loading.delete(a.messageId);
+        }
+        return;
+      }
       const known = friends.find((f) => f.id === a.messageId);
       if (known) {
         if (known.state !== "falling") ack(known);
@@ -447,6 +472,7 @@ export function World({
     };
     const reset = () => {
       resetVersion++;
+      stage.fleet?.clear();
       for (const f of [...friends]) remove(f);
       seats.fill(null);
       benchTaken.fill(null);
@@ -622,6 +648,9 @@ export function World({
       f.state = "walking";
       f.t0 = now;
       f.to.copy(stage.boardPoint(seatWorld(seat)));
+      // Some stages have a way in first (the airport's jet bridge).
+      f.path = stage.boardVia ? { points: stage.boardVia } : undefined;
+      f.leg = 0;
     };
     /** Walk (or ride) along a path; true when the last point is reached. */
     const follow = (f: Friend, dt: number, now: number) => {
@@ -812,7 +841,7 @@ export function World({
       if (f.state === "arriving") {
         if (follow(f, dt, now)) {
           f.path = undefined;
-          choose(f, now, true);
+          choose(f, now, f.rides === 0);
         }
         return;
       }
@@ -869,6 +898,10 @@ export function World({
         return;
       }
       if (f.state === "walking") {
+        if (f.path) {
+          if (follow(f, dt, now)) f.path = undefined;
+          return;
+        }
         const d = f.to.clone().sub(r.position);
         d.y = 0;
         const dist = d.length();
@@ -922,7 +955,12 @@ export function World({
         pose(f.fig, 0, stage.hopHeight > 1 && k < 0.4);
         if (k >= 1) {
           f.t0 = now;
-          choose(f, now);
+          if (stage.alightVia) {
+            // Back along the way they came (the jet bridge), then off to play.
+            f.state = "arriving";
+            f.path = { points: stage.alightVia };
+            f.leg = 0;
+          } else choose(f, now);
         }
         return;
       }
@@ -1025,12 +1063,13 @@ export function World({
     const conductor = sampleDesigns[0];
     void loadImage(svgUrl(figureSvg(conductor, "full"))).then((img) => {
       if (disposed) return;
-      if (lead.driverSeat) {
+      if (lead.driverSeat && !stage.crew?.driver) {
         driver = buildFigure({ ...conductor, item: "none" }, img);
         lead.group.add(driver.root);
         clipObject(driver.root);
         driver.root.position.copy(lead.driverSeat);
       }
+      if (stage.crew?.master) return;
       master = buildFigure(
         {
           ...conductor,
@@ -1047,6 +1086,27 @@ export function World({
       master.root.rotation.y = stage.master.yaw;
       scene.add(master.root);
     });
+
+    // A stage's own crew (the airport's flight attendant and gate agent).
+    const crewFigure = (d: Design, place: (f: Figure) => void) =>
+      void loadImage(svgUrl(figureSvg(d, "full"))).then((img) => {
+        if (!disposed) place(buildFigure(d, img));
+      });
+    if (stage.crew?.driver && lead.driverSeat)
+      crewFigure(stage.crew.driver, (f) => {
+        driver = f;
+        lead.group.add(f.root);
+        clipObject(f.root);
+        f.root.position.copy(lead.driverSeat!);
+        f.root.rotation.y = stage.crew?.driverYaw ?? 0;
+      });
+    if (stage.crew?.master)
+      crewFigure(stage.crew.master, (f) => {
+        master = f;
+        f.root.position.copy(stage.master.pos);
+        f.root.rotation.y = stage.master.yaw;
+        scene.add(f.root);
+      });
 
     if (demo) {
       let n = 0;
@@ -1102,6 +1162,12 @@ export function World({
           ? -2.4 + Math.sin(now * 3) * 0.2
           : -0.35;
         if (master.flag) master.flag.rotation.y = Math.sin(now * 5) * 0.25;
+      }
+      if (driver && stage.crew?.wave) {
+        // The flight attendant waves hello at the door while friends board.
+        const open = train.mode === "stopped";
+        driver.armR.rotation.x = open ? -2.6 + Math.sin(now * 7) * 0.35 : -0.2;
+        driver.armR.rotation.z = open ? -0.3 : -0.12;
       }
       for (let i = puffs.length - 1; i >= 0; i--) {
         const p = puffs[i];
@@ -1313,7 +1379,9 @@ export function World({
                 ? "블록 친구들이 버스를 타는 벚꽃길 정류장"
                 : stageId === "themepark"
                   ? "블록 친구들이 롤러코스터를 타는 놀이공원"
-                  : "블록 친구들이 기차를 타는 기차역"
+                  : stageId === "airport"
+                    ? "블록 친구들이 비행기를 타는 공항"
+                    : "블록 친구들이 기차를 타는 기차역"
       }
     />
   );

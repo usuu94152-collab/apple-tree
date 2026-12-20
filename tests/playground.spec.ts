@@ -390,3 +390,68 @@ test("pets: pick a dog, paint its ears, dress it and send it to the station", as
   expect(errors).toEqual([]);
   await context.close();
 });
+
+test("planes: paint a plane, send it and the big screen opens the airport", async ({
+  page,
+  browser,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/display?lite");
+  await expect(page.getByLabel("놀이방 코드")).toHaveText(/\d{6}/, {
+    timeout: 90_000,
+  });
+  const room = await page.getByLabel("놀이방 코드").innerText();
+  const context = await browser.newContext({
+    viewport: { width: 820, height: 1180 },
+  });
+  const draw = await context.newPage();
+  draw.on("pageerror", (e) => errors.push(e.message));
+  const sent: string[] = [];
+  draw.on("websocket", (ws) =>
+    ws.on("framesent", (f) => {
+      const text = String(f.payload);
+      if (text.includes("send-artwork")) sent.push(text);
+    }),
+  );
+  await draw.goto("/draw?room=" + room);
+  await expect(draw.getByLabel(PAPER)).toBeVisible();
+  await draw.getByRole("button", { name: /비행기/ }).click();
+  // A plane has a face and decorations, but no friend kinds or hats.
+  await expect(draw.getByRole("tab", { name: /모자/ })).toHaveCount(0);
+  await expect(draw.getByRole("tab", { name: /친구/ })).toHaveCount(0);
+  await draw.getByRole("tab", { name: /꾸미기/ }).click();
+  await draw.getByRole("button", { name: "현수막", exact: true }).click();
+  await draw.getByRole("button", { name: "노랑", exact: true }).click();
+  await draw.mouse.click(...(await at(draw, 330, 240))); // body
+  await draw.getByRole("button", { name: "초록", exact: true }).click();
+  await draw.mouse.click(...(await at(draw, 340, 300))); // wing
+  await draw.screenshot({ path: "test-results/plane-tablet.png" });
+  await draw.getByRole("button", { name: "✓ 다 만들었어요" }).click();
+  await fling(draw);
+  await expect(draw.getByRole("status")).toContainText("공항에 도착", {
+    timeout: 30_000,
+  });
+  expect(sent).toHaveLength(1);
+  const msg = JSON.parse(sent[0].slice(sent[0].indexOf("[")))[1];
+  expect(msg.design).toMatchObject({
+    kind: "plane",
+    item: "banner",
+    fills: { body: "#ffd23f" },
+  });
+  // The big screen went to the airport for the plane.
+  await expect(page.locator("canvas.world-canvas")).toHaveAttribute(
+    "aria-label",
+    /공항/,
+  );
+  await expect(
+    draw.getByRole("button", { name: "✈️ 공항" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(6000);
+  await page.screenshot({
+    path: "test-results/plane-world.png",
+    timeout: 120_000,
+  });
+  expect(errors).toEqual([]);
+  await context.close();
+});

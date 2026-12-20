@@ -115,11 +115,24 @@ test("dress-up design is kept only when every field is valid", async () => {
   const pet = new Promise<any>((resolve) => d.once("artwork", resolve));
   await ask(t, "send-artwork", artwork(r.roomId, { design: dog }));
   assert.deepEqual((await pet).design, dog);
+  // So do drawn planes, with their own regions and decorations.
+  const plane = {
+    kind: "plane",
+    fills: { body: "#ffd23f", wing: "#1f9d55", fin: "#e3342f", engine: "#ffffff" },
+    hat: "none",
+    face: "grin",
+    item: "smoke",
+  };
+  await new Promise((resolve) => setTimeout(resolve, 820));
+  const jet = new Promise<any>((resolve) => d.once("artwork", resolve));
+  await ask(t, "send-artwork", artwork(r.roomId, { design: plane }));
+  assert.deepEqual((await jet).design, plane);
   const bad = [
     { ...good, hat: "rocket" },
     { ...good, fills: { torso: "red" } },
     { ...good, fills: { wings: "#ffffff" } },
     { ...good, kind: "dragon" },
+    { ...good, hat: "jetpack" },
     "crown",
   ];
   for (const design of bad) {

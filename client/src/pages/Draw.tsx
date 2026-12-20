@@ -11,6 +11,8 @@ import {
   colors,
   defaultDesign,
   faces,
+  friendKinds,
+  isPlane,
   hats,
   hatsFor,
   items,
@@ -35,9 +37,18 @@ const tabs: [Tab, string, string][] = [
   ["face", "😊", "표정"],
   ["item", "🎈", "소품"],
 ];
+/** Planes have no friend kinds or hats: just a face and a decoration. */
+const tabsFor = (who: KindId) =>
+  who === "plane"
+    ? tabs
+        .filter(([t]) => t === "face" || t === "item")
+        .map(([t, icon, label]): [Tab, string, string] =>
+          t === "item" ? [t, "🌈", "꾸미기"] : [t, icon, label],
+        )
+    : tabs;
 /** What each tab offers for the current kind of friend (pets get neck pieces, no hairdos). */
 function choicesFor(t: Tab, who: KindId): [string, string][] {
-  if (t === "kind") return Object.entries(kinds).map(([id, k]) => [id, k.name]);
+  if (t === "kind") return friendKinds.map((id) => [id, kinds[id].name]);
   if (t === "hat") return hatsFor(who).map((id) => [id, hats[id].name]);
   if (t === "item") return itemsFor(who).map((id) => [id, items[id].name]);
   return Object.entries(faces).map(([id, f]) => [id, f.name]);
@@ -160,8 +171,20 @@ export function Draw() {
     locked.current = true;
     setBusy(true);
     play("launch");
-    setStatus("슝! 블록 친구가 날아가고 있어요…");
+    const plane = isPlane(design);
+    setStatus(
+      plane
+        ? "슝! 비행기가 공항으로 날아가고 있어요…"
+        : "슝! 블록 친구가 날아가고 있어요…",
+    );
     try {
+      // Planes only fly at the airport: take the big screen there first.
+      if (plane && stage !== "airport") {
+        setStage("airport");
+        await request("set-stage", { stage: "airport" }).catch(() => {});
+        // Give the big screen a moment to open the airport before the plane arrives.
+        await new Promise((r) => setTimeout(r, 1500));
+      }
       drawing.current?.save();
       pending.current ??= {
         messageId:
@@ -185,7 +208,11 @@ export function Draw() {
       });
       const r = await request("send-artwork", a);
       if (!r.ok) throw Error(r.error);
-      setStatus("서버가 받았어요. 기차역에 도착하기를 기다려요…");
+      setStatus(
+        plane
+          ? "서버가 받았어요. 공항에 도착하기를 기다려요…"
+          : "서버가 받았어요. 기차역에 도착하기를 기다려요…",
+      );
       if (!r.displayed)
         await Promise.race([
           shown,
@@ -204,7 +231,11 @@ export function Draw() {
       clearTimeout(timer.current);
       play("bell");
       setSuccess(true);
-      setStatus("짜잔! 역에 도착했어요. 열차를 기다려요 🚆");
+      setStatus(
+        plane
+          ? "짜잔! 공항에 도착했어요. 하늘에서 차례를 기다려요 ✈️"
+          : "짜잔! 역에 도착했어요. 열차를 기다려요 🚆",
+      );
       drawing.current!.clear();
       history.current = [];
       setDesign(defaultDesign(design.kind), false);
@@ -238,6 +269,18 @@ export function Draw() {
     }
   }
   const locked_ = busy || !!pending.current;
+  // A plane has no friend-kind or hat tab: fall back to its faces.
+  const shownTab: Tab =
+    isPlane(design) && (tab === "kind" || tab === "hat") ? "face" : tab;
+  /** Switch between dressing up a friend and painting a plane. */
+  function pickMode(plane: boolean) {
+    if (isPlane(design) === plane) return;
+    setDesign(defaultDesign(plane ? "plane" : "person"));
+    setTab(plane ? "face" : "kind");
+    setTool("fill");
+    setReady(false);
+    play("boing");
+  }
   function choose(t: Tab, id: string) {
     if (t === "kind") {
       if (kindOf(design) === id) return;
@@ -348,16 +391,35 @@ export function Draw() {
       ) : (
         <div className={"studio " + (success ? "launched" : "")}>
           <h1 className="studio-title">
-            나만의 <b>블록 친구</b>를 꾸며요!
+            나만의 <b>{isPlane(design) ? "비행기" : "블록 친구"}</b>를{" "}
+            {isPlane(design) ? "칠해요" : "꾸며요"}!
           </h1>
           <section className="dress-up" aria-label="꾸미기">
+            <div className="mode-pick" role="group" aria-label="무엇을 만들까요">
+              {(
+                [
+                  [false, "🧒", "블록 친구"],
+                  [true, "✈️", "비행기"],
+                ] as const
+              ).map(([plane, icon, label]) => (
+                <button
+                  key={label}
+                  aria-pressed={isPlane(design) === plane}
+                  className={isPlane(design) === plane ? "on" : ""}
+                  disabled={locked_}
+                  onClick={() => pickMode(plane)}
+                >
+                  <span aria-hidden="true">{icon}</span> {label}
+                </button>
+              ))}
+            </div>
             <div className="dress-tabs" role="tablist">
-              {tabs.map(([t, icon, label]) => (
+              {tabsFor(kindOf(design)).map(([t, icon, label]) => (
                 <button
                   key={t}
                   role="tab"
-                  aria-selected={tab === t}
-                  className={tab === t ? "on" : ""}
+                  aria-selected={shownTab === t}
+                  className={shownTab === t ? "on" : ""}
                   onClick={() => setTab(t)}
                 >
                   <span aria-hidden="true">{icon}</span> {label}
@@ -365,9 +427,9 @@ export function Draw() {
               ))}
             </div>
             <div className="dress-options">
-              {choicesFor(tab, kindOf(design)).map(([id, name]) => {
+              {choicesFor(shownTab, kindOf(design)).map(([id, name]) => {
                 const on =
-                  (tab === "kind" ? kindOf(design) : design[tab]) === id;
+                  (shownTab === "kind" ? kindOf(design) : design[shownTab]) === id;
                 return (
                   <button
                     key={id}
@@ -375,12 +437,12 @@ export function Draw() {
                     aria-pressed={on}
                     className={on ? "on" : ""}
                     disabled={locked_}
-                    onClick={() => choose(tab, id)}
+                    onClick={() => choose(shownTab, id)}
                   >
                     {id === "none" ? (
                       <span className="none-mark">✕</span>
                     ) : (
-                      <img src={thumb(tab, id, kindOf(design))} alt="" />
+                      <img src={thumb(shownTab, id, kindOf(design))} alt="" />
                     )}
                     <small>{name}</small>
                   </button>
@@ -446,12 +508,18 @@ export function Draw() {
           </div>
           <p className="tool-tip">
             {ready || pending.current
-              ? "🚀 도화지를 위로 휙! 밀면 기차역으로 날아가요"
+              ? isPlane(design)
+                ? "🚀 도화지를 위로 휙! 밀면 공항으로 날아가요"
+                : "🚀 도화지를 위로 휙! 밀면 기차역으로 날아가요"
               : tool === "fill"
-                ? design.kind
-                  ? "🪣 색을 고르고 귀 · 몸 · 꼬리를 톡! 눌러 칠해요"
-                  : "🪣 색을 고르고 옷 · 모자 · 다리를 톡! 눌러 칠해요"
-                : "✏️ 손가락으로 무늬를 그려요. 친구 밖은 칠해지지 않아요"}
+                ? isPlane(design)
+                  ? "🪣 색을 고르고 몸통 · 날개 · 꼬리 · 엔진을 톡! 눌러 칠해요"
+                  : design.kind
+                    ? "🪣 색을 고르고 귀 · 몸 · 꼬리를 톡! 눌러 칠해요"
+                    : "🪣 색을 고르고 옷 · 모자 · 다리를 톡! 눌러 칠해요"
+                : isPlane(design)
+                  ? "✏️ 손가락으로 무늬를 그려요. 비행기 밖은 칠해지지 않아요"
+                  : "✏️ 손가락으로 무늬를 그려요. 친구 밖은 칠해지지 않아요"}
           </p>
           <div className="color-palette" aria-label="색상">
             {colors.map(([name, c]) => (

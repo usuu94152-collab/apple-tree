@@ -197,10 +197,52 @@ export function play(kind = "pop") {
         tone(a, "triangle", 523, 520, now, 0.35, 0.06);
         tone(a, "triangle", 659, 655, now, 0.35, 0.05);
         break;
+      case "jet":
+        // Engines spooling up for take-off.
+        hiss(a, now, 3.2, 0.08);
+        tone(a, "sawtooth", 55, 120, now, 3.0, 0.03);
+        tone(a, "sine", 600, 2400, now, 3.0, 0.02);
+        break;
+      case "screech":
+        // Tyres touching down.
+        tone(a, "triangle", 1500, 900, now, 0.25, 0.03);
+        hiss(a, now + 0.05, 1.4, 0.06);
+        break;
+      case "dingdong":
+        tone(a, "sine", 784, 784, now, 0.7, 0.08);
+        tone(a, "sine", 622, 622, now + 0.55, 1.0, 0.08);
+        break;
+      case "tug":
+        tone(a, "sawtooth", 80, 95, now, 0.8, 0.02);
+        hiss(a, now, 0.4, 0.03);
+        break;
       default:
         tone(a, "sine", 520, 260, now, 0.22, 0.07);
     }
   } catch {
     /* Muted/unsupported audio never interrupts play. */
+  }
+}
+
+/** Airport-style announcement: a chime, then the sentence read out in Korean (if the device can). */
+export function announce(text: string) {
+  if (!enabled) return;
+  play("dingdong");
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ko-KR";
+    u.rate = 0.95;
+    u.pitch = 1.1;
+    u.volume = 0.9;
+    const voice = synth.getVoices().find((v) => v.lang.startsWith("ko"));
+    if (voice) u.voice = voice;
+    setTimeout(() => {
+      synth.cancel();
+      synth.speak(u);
+    }, 1300);
+  } catch {
+    /* No speech on this device: the chime is enough. */
   }
 }

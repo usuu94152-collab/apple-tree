@@ -456,6 +456,27 @@ strong {
   padding: 10px;
   box-shadow: 0 5px 0 var(--gray-d);
 }
+.mode-pick {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--gray);
+}
+.mode-pick button {
+  flex: 1;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: transparent;
+  font-family: var(--display);
+  font-size: 19px;
+}
+.mode-pick button.on {
+  background: var(--red);
+  color: #fff;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.2);
+}
 .dress-tabs {
   display: flex;
   gap: 8px;

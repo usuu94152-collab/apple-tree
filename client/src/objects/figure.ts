@@ -7,6 +7,13 @@ import type {
   KindId,
   Region,
 } from "../../../shared/protocol";
+import {
+  planeColors,
+  planeFace,
+  planeItems,
+  planeParts,
+  planeShine,
+} from "./aircraft";
 export type { Design, FaceId, HatId, ItemId, KindId, Region };
 
 export const INK = "#23262b";
@@ -44,6 +51,10 @@ export const regionNames: Record<Region, string> = {
   tail: "꼬리",
   belly: "배",
   muzzle: "주둥이",
+  body: "비행기 몸통",
+  wing: "날개",
+  fin: "꼬리 날개",
+  engine: "엔진",
 };
 const petNames: Partial<Record<Region, string>> = {
   legL: "왼쪽 앞발",
@@ -53,7 +64,9 @@ const petNames: Partial<Record<Region, string>> = {
   itemTrim: "목 장식",
 };
 export const regionName = (d: Design, r: Region) =>
-  (isPet(d) && petNames[r]) || regionNames[r];
+  (isPet(d) && petNames[r]) ||
+  (isPlane(d) && (r === "item" || r === "itemTrim") && "꾸미기") ||
+  regionNames[r];
 
 export const kinds: Record<KindId, { name: string; emoji: string }> = {
   person: { name: "사람", emoji: "🧒" },
@@ -61,9 +74,13 @@ export const kinds: Record<KindId, { name: string; emoji: string }> = {
   cat: { name: "고양이", emoji: "🐱" },
   rabbit: { name: "토끼", emoji: "🐰" },
   bear: { name: "곰", emoji: "🐻" },
+  plane: { name: "비행기", emoji: "✈️" },
 };
+/** Who can be a block friend (the plane has its own mode on the tablet). */
+export const friendKinds: KindId[] = ["person", "dog", "cat", "rabbit", "bear"];
 export const kindOf = (d: Design): KindId => d.kind || "person";
-export const isPet = (d: Design) => kindOf(d) !== "person";
+export const isPlane = (d: Design) => kindOf(d) === "plane";
+export const isPet = (d: Design) => !isPlane(d) && kindOf(d) !== "person";
 
 const ellipse = (x: number, y: number, rx: number, ry: number) =>
   `M${x - rx} ${y} a${rx} ${ry} 0 1 0 ${rx * 2} 0 a${rx} ${ry} 0 1 0 ${-rx * 2} 0 Z`;
@@ -125,6 +142,16 @@ export const hats: Record<HatId, Part> = {
     mainColor: "#8b5a2b",
     box: "150 30 212 170",
   },
+  cabin: {
+    name: "승무원 모자",
+    main: "M188 140 Q180 64 256 60 Q332 64 324 140 Q322 112 300 102 Q262 118 222 102 Q192 110 188 140 Z M196 112 Q170 112 168 136 Q168 156 188 158 Q196 138 204 118 Z",
+    trim: "M240 82 L246 56 Q276 48 304 58 L300 86 Q270 78 240 82 Z",
+    mainColor: "#5a3a22",
+    trimColor: "#1f3a6b",
+    details:
+      '<circle cx="273" cy="68" r="6" fill="#ffd23f" stroke-width="3"/><path d="M246 60 Q276 52 302 62" stroke="#e3342f" stroke-width="5" fill="none"/>',
+    box: "150 30 212 170",
+  },
   pigtails: {
     name: "양갈래 머리",
     main: "M188 136 Q180 64 256 60 Q332 64 324 136 Q322 110 300 102 Q256 116 212 102 Q190 110 188 136 Z M188 124 Q148 126 148 164 Q148 200 178 204 Q198 182 196 138 Z M324 124 Q364 126 364 164 Q364 200 334 204 Q314 182 316 138 Z",
@@ -165,7 +192,7 @@ export const faces: Record<FaceId, { name: string; svg: string }> = {
   },
 };
 
-export const items: Record<ItemId, Part> = {
+export const items = {
   none: { name: "없음", mainColor: "", box: "300 280 200 200" },
   flag: {
     name: "신호 깃발",
@@ -229,7 +256,9 @@ export const items: Record<ItemId, Part> = {
       '<path d="M296 318 L310 314 M300 340 L314 336" fill="none" stroke="#ffffff" stroke-width="6"/>',
     box: "170 230 172 150",
   },
-};
+} as Record<ItemId, Part>;
+for (const id of ["smoke", "banner"] as const)
+  items[id] = { ...planeItems[id]!, box: "0 150 170 120" };
 /** Pets wear neck pieces; people hold things in their hand. */
 export const petItems: ItemId[] = ["none", "collar", "bowtie", "scarf"];
 export const personItems: ItemId[] = [
@@ -246,10 +275,15 @@ export const petHats: HatId[] = [
   "conductor",
   "helmet",
 ];
-export const hatsFor = (k: KindId) =>
-  k === "person" ? (Object.keys(hats) as HatId[]) : petHats;
+export const planeItemIds: ItemId[] = ["none", "smoke", "banner"];
+export const hatsFor = (k: KindId): HatId[] =>
+  k === "person"
+    ? (Object.keys(hats) as HatId[])
+    : k === "plane"
+      ? []
+      : petHats;
 export const itemsFor = (k: KindId) =>
-  k === "person" ? personItems : petItems;
+  k === "person" ? personItems : k === "plane" ? planeItemIds : petItems;
 
 interface PetLook {
   base: string;
@@ -262,7 +296,7 @@ interface PetLook {
   earInner?: string;
   tail: string;
 }
-const petLook: Record<Exclude<KindId, "person">, PetLook> = {
+const petLook: Record<Exclude<KindId, "person" | "plane">, PetLook> = {
   dog: {
     base: "#d9a066",
     ears: "#8b5a2b",
@@ -324,7 +358,9 @@ const PET_INNER = "#ffb3c8";
 export const defaultDesign = (kind: KindId = "person"): Design =>
   kind === "person"
     ? { fills: {}, hat: "conductor", face: "smile", item: "none" }
-    : { kind, fills: {}, hat: "none", face: "smile", item: "collar" };
+    : kind === "plane"
+      ? { kind, fills: {}, hat: "none", face: "smile", item: "none" }
+      : { kind, fills: {}, hat: "none", face: "smile", item: "collar" };
 
 export interface Shape {
   r: Region;
@@ -341,6 +377,13 @@ export function shapes(d: Design): Shape[] {
   const item = items[d.item],
     hat = hats[d.hat];
   const kind = kindOf(d);
+  if (kind === "plane") {
+    const it = planeItems[d.item];
+    if (it) out.push({ r: "item", p: it.main });
+    if (it?.trim) out.push({ r: "itemTrim", p: it.trim });
+    for (const part of planeParts) out.push({ ...part });
+    return out;
+  }
   if (kind !== "person") {
     const look = petLook[kind];
     const ears: Shape = {
@@ -393,6 +436,7 @@ export function colorOf(d: Design, r: Region) {
   if (r === "item") return items[d.item].mainColor;
   if (r === "itemTrim") return items[d.item].trimColor!;
   const kind = kindOf(d);
+  if (kind === "plane") return planeColors[r] ?? "#ffffff";
   if (kind !== "person") {
     const look = petLook[kind];
     if (r === "ears") return look.ears;
@@ -449,6 +493,33 @@ function petFace(d: Design) {
 <path d="M190 312 Q186 338 188 364" stroke="#ffffff" stroke-width="9" opacity="0.4"/>`;
 }
 
+/** The plane's face on its nose: the same four expressions, drawn small. */
+function planeFaceSvg(face: FaceId) {
+  const { eyes, mouth, size: k } = planeFace;
+  const [mx, my] = mouth;
+  const eye = ([x, y]: [number, number]) =>
+    `<ellipse cx="${x}" cy="${y}" rx="${7 * k + 2}" ry="${10 * k + 3}" fill="${INK}" stroke="none"/><circle cx="${x + 2}" cy="${y - 4}" r="2.5" fill="#fff" stroke="none"/>`;
+  const shut = ([x, y]: [number, number]) =>
+    `<path d="M${x - 9} ${y + 2} Q${x} ${y - 9} ${x + 9} ${y + 2}" fill="none" stroke-width="5"/>`;
+  const smile = `<path d="M${mx - 14} ${my - 4} Q${mx} ${my + 10} ${mx + 12} ${my - 6}" fill="none" stroke-width="5"/>`;
+  const parts: Record<FaceId, string> = {
+    smile: eyes.map(eye).join("") + smile,
+    grin:
+      eyes.map(shut).join("") +
+      `<path d="M${mx - 15} ${my - 6} Q${mx} ${my + 18} ${mx + 13} ${my - 8} Z" fill="${INK}" stroke-width="4"/>`,
+    wink: shut(eyes[0]) + eye(eyes[1]) + smile,
+    wow:
+      eyes
+        .map(
+          ([x, y]) =>
+            `<circle cx="${x}" cy="${y}" r="${11 * k + 2}" fill="${INK}" stroke="none"/><circle cx="${x + 2}" cy="${y - 3}" r="2.5" fill="#fff" stroke="none"/>`,
+        )
+        .join("") +
+      `<ellipse cx="${mx}" cy="${my}" rx="6" ry="8" fill="${INK}" stroke="none"/>`,
+  };
+  return `<circle cx="${eyes[0][0] - 14}" cy="${my - 6}" r="7" fill="#ff8f8f" stroke="none" opacity="0.5"/>${parts[face]}${planeShine}`;
+}
+
 function outlineLayer(d: Design) {
   // Each outline is hidden where a part in front of it covers it (cap over the head stud, arm over a flag pole).
   const list = shapes(d);
@@ -469,6 +540,7 @@ function outlineLayer(d: Design) {
     .join("");
   const open = `<defs>${masks}</defs><g fill="none" stroke="${INK}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">${lines}`;
   if (isPet(d)) return `${open}${petFace(d)}</g>`;
+  if (isPlane(d)) return `${open}${planeFaceSvg(d.face)}</g>`;
   const hat = hats[d.hat];
   return `${open}
 <path d="M246 358 V376 H266 V358"/>${["146", "366"].map((x) => `<circle cx="${x}" cy="340" r="9"/>`).join("")}
@@ -519,9 +591,19 @@ export function thumbSvg(
         ? { ...defaultDesign(), hat: "none" }
         : { ...defaultDesign(k), item: "none" },
       "full",
-      k === "person" ? "136 70 240 420" : "120 0 272 480",
+      k === "person"
+        ? "136 70 240 420"
+        : k === "plane"
+          ? "130 40 380 380"
+          : "120 0 272 480",
     );
   }
+  if (kind === "face" && who === "plane")
+    return figureSvg(
+      { ...defaultDesign("plane"), face: id as FaceId },
+      "full",
+      "400 190 96 96",
+    );
   if (kind === "hat")
     return figureSvg(
       { ...defaultDesign(who), item: "none", hat: id as HatId },

@@ -7,6 +7,7 @@ export const stageIds = [
   "cablecar",
   "busstop",
   "themepark",
+  "airport",
 ] as const;
 export type StageId = (typeof stageIds)[number];
 export type ObjectType = (typeof objectTypes)[number];
@@ -28,9 +29,20 @@ export const regionIds = [
   "tail",
   "belly",
   "muzzle",
+  "body",
+  "wing",
+  "fin",
+  "engine",
 ] as const;
 /** Who the friend is: a block person or a pet. */
-export const kindIds = ["person", "dog", "cat", "rabbit", "bear"] as const;
+export const kindIds = [
+  "person",
+  "dog",
+  "cat",
+  "rabbit",
+  "bear",
+  "plane",
+] as const;
 export const hatIds = [
   "conductor",
   "helmet",
@@ -38,6 +50,7 @@ export const hatIds = [
   "hair",
   "pigtails",
   "party",
+  "cabin",
   "none",
 ] as const;
 export const faceIds = ["smile", "grin", "wink", "wow"] as const;
@@ -50,6 +63,8 @@ export const itemIds = [
   "collar",
   "bowtie",
   "scarf",
+  "smoke",
+  "banner",
 ] as const;
 export type Region = (typeof regionIds)[number];
 export type HatId = (typeof hatIds)[number];
