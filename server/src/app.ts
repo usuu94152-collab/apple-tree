@@ -174,7 +174,11 @@ export function createApp() {
           design: cleanDesign(p.design),
           timestamp: Date.now(),
         };
-        s.data.friend = a.messageId;
+        // The room may have switched stages during image decoding.
+        if (a.design?.kind === "plane") {
+          if (r.stage !== "airport")
+            return fail(ack, "큰 화면에서 공항을 열어 주세요. 그림은 그대로예요.");
+        } else s.data.friend = a.messageId;
         r.artworks.push(a);
         if (r.artworks.length > MAX_OBJECTS) r.artworks.shift();
         r.seen.set(a.messageId, false);

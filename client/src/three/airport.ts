@@ -26,7 +26,7 @@ const GZ = -18; // stand: plane centre, nose towards +z
 const LOUNGE_Z = 4; // lounge front edge (glass)
 const RWY_Z = -58,
   TWY_Z = -38,
-  HOLD_Z = -84;
+  HOLD_Z = -81;
 
 /** The house plane, flown when nobody has drawn one yet. */
 export const housePlane: Design = {
@@ -121,7 +121,7 @@ const ROLL_X0 = -60,
 const climbY = (x: number) => {
   const d = x - CLIMB_X;
   if (d <= 0) return 0;
-  return d < 110 ? 0.0013 * d * d : 15.7 + 0.29 * (d - 110);
+  return d < 110 ? 0.0016 * d * d : 19.36 + 0.352 * (d - 110);
 };
 const TOUCH_X = -36;
 const pieces: Piece[] = [
@@ -181,7 +181,8 @@ function route(s: number) {
   if (p.reverse) yaw += Math.PI;
   let climb = p.reverse ? 0 : Math.atan2(d.y, flat);
   // Nose up a touch while flaring for landing.
-  if (p === pieces[5] && u > 0.85) climb += (u - 0.85) * 0.9;
+  if (p === pieces[5]) climb = THREE.MathUtils.lerp(climb, 0.07, smooth((u - 0.83) / 0.17));
+  if (p === pieces[6]) climb = 0.07 * (1 - smooth(u * 6));
   return { pos, yaw, climb };
 }
 
@@ -364,30 +365,85 @@ export function airportStage(): Stage {
     Z0 = -76,
     Z1 = 40;
 
-  // Table and baseplate.
-  const table = mesh(
-    new THREE.PlaneGeometry(800, 800),
-    new THREE.MeshStandardMaterial({ color: "#c9a77c", roughness: 0.75 }),
-    false,
-    true,
-  );
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = -3.8;
-  root.add(table);
+  // Shallow water around the runway. Bake the ripples into one texture.
+  const water = canvasTexture(1024, 1024, (c) => {
+    const blue = c.createRadialGradient(512, 512, 170, 512, 512, 510);
+    blue.addColorStop(0, "#64e0cf");
+    blue.addColorStop(0.55, "#39badd");
+    blue.addColorStop(1, "#287bc5");
+    c.fillStyle = blue;
+    c.fillRect(0, 0, 1024, 1024);
+    let seed = 91;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 850; i++) {
+      const x = rand() * 1024, y = rand() * 1024;
+      c.fillStyle = i % 3 ? "#dfffff66" : "#166fac33";
+      c.fillRect(x, y, 5 + rand() * 16, 2);
+      if (i % 4 === 0) c.fillRect(x + 12, y + 4, 6, 2);
+    }
+  });
+  const sea = add(new THREE.PlaneGeometry(360, 360),
+    new THREE.MeshBasicMaterial({ map: water }), 0, -3, -18, root, false);
+  add(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshBasicMaterial({ color: "#287bc5" }),
+    0, -3.1, -18, root, false).rotation.x = -Math.PI / 2;
+  sea.rotation.x = -Math.PI / 2;
+
+  // A striped lighthouse on a little reef beyond the runway.
+  const coral = plastic("#ec4239"), ivory = plastic("#fff7e4");
+  const reef = new THREE.Group();
+  root.add(reef);
+  reef.position.set(66, -3, -100);
+  add(new THREE.CylinderGeometry(7, 10, 3, 9), plastic("#607d98"), 0, 1, 0, reef);
+  add(new THREE.CylinderGeometry(7, 7, 0.7, 9), ivory, 0, 2.7, 0, reef);
+  for (let i = 0; i < 4; i++)
+    add(new THREE.CylinderGeometry(2.8 - i * 0.3, 3.1 - i * 0.3, 3, 12),
+      i % 2 ? coral : ivory, 0, 4.5 + 3 * i, 0, reef);
+  add(new THREE.CylinderGeometry(2.7, 2.7, 0.6, 12), plastic("#29435e"), 0, 15, 0, reef);
+  add(new THREE.CylinderGeometry(1.6, 1.6, 2.3, 12), glow("#ffdc76"), 0, 16.4, 0, reef);
+  add(new THREE.ConeGeometry(2.6, 2, 12), coral, 0, 18.5, 0, reef);
+
+  const boats = [-65, -42, 98].map((x, i) => {
+    const hull = new THREE.Group();
+    root.add(hull);
+    hull.position.set(x, -3, [-98, -110, -46][i]);
+    hull.rotation.y = [0.3, -0.4, 0.7][i];
+    hull.scale.setScalar(i === 1 ? 0.68 : 1);
+    add(roundBox(10, 2, 4, 0.9), i ? coral : plastic("#ffbc22"), 0, 0.5, 0, hull);
+    add(roundBox(8, 0.6, 3.6, 0.2), ivory, 0, 1.6, 0, hull);
+    add(new THREE.CylinderGeometry(0.15, 0.15, 9, 6), ivory, 0, 6, 0, hull);
+    for (const side of [-1, 1]) {
+      const sail = new THREE.Shape();
+      sail.moveTo(0.4 * side, 2.5);
+      sail.lineTo(4.4 * side, 2.5);
+      sail.lineTo(0.4 * side, side < 0 ? 10 : 8);
+      add(new THREE.ExtrudeGeometry(sail, { depth: 0.25, bevelEnabled: false }),
+        side < 0 ? ivory : plastic("#196bc0"), 0, 0, 0, hull);
+    }
+    return hull;
+  });
   add(roundBox(X1 - X0, 3.2, Z1 - Z0, 0.2), plastic(C.darkGray), 0, -2.0, (Z0 + Z1) / 2);
   add(roundBox(X1 - X0, 0.4, Z1 - Z0, 0.05), plastic("#86c46e"), 0, -0.2, (Z0 + Z1) / 2);
 
   // Runway, taxiway and apron.
   const asphalt = plastic("#4a4f55", { rough: 0.9 }),
-    concrete = plastic("#b9bdc1", { rough: 0.85 }),
+    concrete = plastic("#99a7b5", { rough: 0.85 }),
     white = plastic(C.white),
     yellow = plastic("#ffcf2e");
   add(roundBox(160, 0.2, 13, 0.05), asphalt, 0, 0.02, RWY_Z, root, false);
-  add(roundBox(138, 0.2, 7, 0.05), asphalt, -2, 0.02, TWY_Z, root, false);
-  for (const x of [ROLL_X0, 55])
-    add(roundBox(7, 0.2, 20, 0.05), asphalt, x, 0.02, (RWY_Z + TWY_Z) / 2, root, false);
+  add(roundBox(115, 0.2, 7, 0.05), asphalt, -2.5, 0.02, TWY_Z, root, false);
+  // Match the two semicircular turns flown by the aircraft.
+  for (const [x, side] of [[ROLL_X0, -1], [55, 1]]) {
+    const bend = new THREE.RingGeometry(6.5, 13.5, 32, 1, -side * Math.PI / 2, Math.PI);
+    add(bend.rotateX(-Math.PI / 2), asphalt, x, 0.11, RWY_Z + 10, root, false);
+    for (let i = 1; i <= 10; i++) {
+      const a = (i * Math.PI) / 13;
+      inst.add("tline", roundBox(1.6, 0.04, 0.3, 0.02), yellow,
+        [x + side * 10 * Math.sin(a), 0.15, RWY_Z + 10 + 10 * Math.cos(a)],
+        [0, side * a, 0], [1, 1, 1], false);
+    }
+  }
   add(roundBox(84, 0.22, 40, 0.1), concrete, -6, 0.01, -14, root, false);
-  for (let x = -70; x <= 70; x += 8)
+  for (let x = -54; x <= 54; x += 8)
     inst.add("dash", roundBox(4.4, 0.05, 0.5, 0.02), white, [x, 0.14, RWY_Z], [0, 0, 0], [1, 1, 1], false);
   for (const end of [-1, 1])
     for (let i = 0; i < 6; i++)
@@ -424,7 +480,7 @@ export function airportStage(): Stage {
     root.add(n);
   }
   // Taxi lines: yellow centre line, lead-in to the stand, stop bar.
-  for (let x = -58; x <= 56; x += 2.4)
+  for (let x = -60; x <= 55.3; x += 2.4)
     inst.add("tline", roundBox(1.6, 0.04, 0.3, 0.02), yellow, [x, 0.14, TWY_Z], [0, 0, 0], [1, 1, 1], false);
   for (let a = 180; a <= 270; a += 6) {
     const r = a * D;
@@ -447,6 +503,14 @@ export function airportStage(): Stage {
   for (const z of [RWY_Z - 5, RWY_Z - 2.5, RWY_Z, RWY_Z + 2.5, RWY_Z + 5])
     inst.add("end", new THREE.CylinderGeometry(0.25, 0.25, 0.4, 8), glow("#59ff7a", 2), [-80, 0.3, z], [0, 0, 0], [1, 1, 1], false);
 
+  // Approach lights lead in from the sea.
+  const approach = Array.from({ length: 7 }, (_, i) => {
+    const x = -110 + i * 4;
+    add(new THREE.CylinderGeometry(0.24, 0.34, 3.5, 6), coral, x, -1.35, RWY_Z);
+    add(roundBox(0.55, 0.4, 4, 0.12), coral, x, 0.3, RWY_Z);
+    return add(roundBox(0.65, 0.5, 3.6, 0.15), glow("#ffc441"), x, 0.7, RWY_Z, root, false);
+  });
+
   // Grass: little trees and flowers around the edges.
   const leaf = plastic("#3f9a4a"),
     trunk = plastic(C.reddishBrown);
@@ -463,10 +527,23 @@ export function airportStage(): Stage {
   }
   for (let i = 0; i < 18; i++) {
     const x = 60 + rnd() * 20,
-      z = 10 + rnd() * 26;
+      z = i < 12 ? 8 + rnd() * 13 : 35 + rnd() * 3;
     inst.add("trunk", new THREE.CylinderGeometry(0.3, 0.35, 1.6, 8), trunk, [x, 0.8, z]);
     inst.add("tree", new THREE.SphereGeometry(1.6, 12, 10), leaf, [x, 2.6, z]);
   }
+
+  // Rescue hangar beside the apron, clear of the service vehicles.
+  add(roundBox(26, 0.18, 28, 0.08), concrete, -61, 0, -7, root, false);
+  add(roundBox(21, 8, 11, 0.45), ivory, -63, 4, -15);
+  add(roundBox(22, 1, 12, 0.45), coral, -63, 8, -15);
+  for (const x of [-68, -58]) {
+    add(roundBox(8, 6, 0.45, 0.15), plastic("#365478"), x, 3, -9.5);
+    add(roundBox(7, 1.3, 0.3, 0.1), plastic("#69c2ed"), x, 4.8, -9.2);
+    for (const dx of [-4, 4])
+      add(roundBox(0.32, 0.05, 12, 0.02), white, x + dx, 0.1, -2.5, root, false);
+  }
+  for (const angle of [0, Math.PI / 2])
+    add(roundBox(6, 0.15, 1.9, 0.06), ivory, -63, 8.52, -15).rotation.y = angle;
 
   // Terminal: ground floor (baggage hall) with the gate lounge on top.
   const TX0 = -48,
@@ -586,6 +663,15 @@ export function airportStage(): Stage {
   add(roundBox(X1 - X0 - 4, 0.2, 9, 0.05), asphalt, 0, 0.02, 28, root, false);
   for (let x = -76; x <= 76; x += 7)
     inst.add("rdash", roundBox(3, 0.05, 0.35, 0.02), white, [x, 0.14, 28], [0, 0, 0], [1, 1, 1], false);
+  for (const x of [-32, 32]) {
+    add(roundBox(17, 0.28, 3.6, 0.1), plastic("#abbfcd"), x, 0, 21.7, root, false);
+    for (const dx of [-6, 6])
+      add(roundBox(0.45, 5, 0.45, 0.1), ivory, x + dx, 2.5, 22);
+    add(roundBox(16, 0.65, 4, 0.25), plastic("#1886be"), x, 5, 22);
+    for (let j = -3; j <= 3; j++)
+      inst.add("crosswalk", roundBox(4, 0.05, 0.65, 0.02), white, [x, 0.17, 28 + j * 1.2],
+        [0, 0, 0], [1, 1, 1], false);
+  }
   const cars: { g: THREE.Group; x: number; v: number }[] = [];
   for (const [i, col] of ["#ffd23f", "#e3342f", "#5bc0eb", "#ffffff"].entries()) {
     const g = new THREE.Group();
@@ -606,7 +692,7 @@ export function airportStage(): Stage {
   root.add(tower);
   add(new THREE.CylinderGeometry(2.2, 3, 24, 16), plastic("#eef0f2"), 0, 12, 0, tower);
   add(new THREE.CylinderGeometry(5, 3.4, 1.4, 8), plastic("#d7dadd"), 0, 24.6, 0, tower);
-  add(new THREE.CylinderGeometry(5.2, 5, 3.2, 8, 1, true), new THREE.MeshStandardMaterial({ color: "#7fc4e8", transparent: true, opacity: 0.55, roughness: 0.05, side: THREE.DoubleSide }), 0, 26.9, 0, tower, false);
+  add(new THREE.CylinderGeometry(5.2, 5, 3.2, 8, 1, true), new THREE.MeshStandardMaterial({ color: "#2478af", transparent: true, opacity: 0.85, roughness: 0.05, side: THREE.DoubleSide }), 0, 26.9, 0, tower, false);
   add(new THREE.CylinderGeometry(5.6, 5.6, 0.7, 8), plastic(C.white), 0, 28.8, 0, tower);
   add(new THREE.CylinderGeometry(0.12, 0.12, 4, 6), plastic(C.lightGray), 0, 31, 0, tower);
   const towerTop = add(new THREE.SphereGeometry(0.35, 10, 8), glow("#ff3b3b", 3), 0, 33, 0, tower, false);
@@ -616,9 +702,9 @@ export function airportStage(): Stage {
   add(new THREE.CylinderGeometry(0.4, 0.6, 9, 8), plastic(C.lightGray), 0, -4.5, 0, radar);
   const dish = add(roundBox(5, 1.4, 0.4, 0.15), plastic(C.white), 0, 0.6, 0, radar);
   // Windsock.
-  add(new THREE.CylinderGeometry(0.15, 0.15, 6, 6), plastic(C.lightGray), -70, 3, RWY_Z + 12);
+  add(new THREE.CylinderGeometry(0.15, 0.15, 6, 6), plastic(C.lightGray), -72, 3, 11);
   const sock = new THREE.Group();
-  sock.position.set(-70, 5.8, RWY_Z + 12);
+  sock.position.set(-72, 5.8, 11);
   root.add(sock);
   for (let i = 0; i < 4; i++) {
     const seg = mesh(
@@ -736,8 +822,8 @@ export function airportStage(): Stage {
     // A wide, flat loop beyond the runway: the waiting planes take turns.
     const a = h.phase + t * 0.22;
     return {
-      p: v3(Math.cos(a) * 78, h.alt, HOLD_Z + Math.sin(a) * 14),
-      yaw: Math.atan2(-Math.cos(a) * 14, -Math.sin(a) * 78),
+      p: v3(Math.cos(a) * 78, h.alt, HOLD_Z + Math.sin(a) * 10),
+      yaw: Math.atan2(-Math.cos(a) * 10, -Math.sin(a) * 78),
     };
   };
   const hold = (d: Drawn, from: "left" | "right" | "none") => {
@@ -751,11 +837,12 @@ export function airportStage(): Stage {
       model,
       phase: (queue.length * 2.4) % (Math.PI * 2),
       alt: 9 + (queue.length % 3) * 3,
-      enterAt: clock,
-      from: from === "none" ? undefined : v3(from === "left" ? -320 : 320, 30, HOLD_Z),
+      enterAt: performance.now() / 1000,
+      from: from === "none" ? undefined : v3(from === "left" ? -82 : 82, 17, -22),
       smokeAt: 0,
       wobble: 0,
     };
+    if (h.from) model.group.position.copy(h.from);
     queue.push(h);
     if (from !== "none") play("whoosh");
     return h;
@@ -831,21 +918,21 @@ export function airportStage(): Stage {
       scene.background = skyBackground("#7fc0ee", "#cfe8f7", "#f3f7fa");
       scene.fog = new THREE.Fog("#dcecf6", 260, 620);
       scene.add(new THREE.HemisphereLight("#f4f8ff", "#7a9a6a", 0.6));
-      const sun = shadowSun("#fff6e8", 3.2, [-60, 110, 70], lite, 100);
+      const sun = shadowSun("#fff6e8", 2.7, [-60, 110, 70], lite, 100);
       scene.add(sun);
       return sun;
     },
     frame(camera, aspect) {
       const far = Math.pow(Math.max(1, 1.65 / aspect), 0.9);
       camera.fov = aspect < 1 ? 42 : 34;
-      camera.position.set(8, 20 + 110 * far, 30 + 92 * far);
-      return v3(2, 0, -22);
+      camera.position.set(8, 20 + 120 * far, 30 + 100 * far);
+      return v3(2, 0, -29);
     },
     focus: 0.45,
     trackY: APRON,
     loop: LOOP,
     // Start on final approach so the first thing seen is a landing.
-    startAt: starts[5] + pieces[5].len * 0.15,
+    startAt: starts[5] + pieces[5].len * 0.945,
     trackAt: (s) => {
       lastS = ((s % LOOP) + LOOP) % LOOP;
       const r = route(s);
@@ -915,6 +1002,13 @@ export function airportStage(): Stage {
     },
     update(t, dt, info) {
       clock = t;
+      boats.forEach((boat, i) => {
+        boat.position.y = -3 + 0.25 * Math.sin(t * 1.4 + i);
+        boat.rotation.z = 0.065 * Math.sin(t * 1.8 + 3 * i);
+      });
+      approach.forEach((light, i) => {
+        light.visible = (Math.floor(t * 9) - i) % 10 === 0;
+      });
       if (!plane) return;
       fromS = seenS < 0 ? lastS : seenS;
       seenS = lastS;
@@ -943,13 +1037,14 @@ export function airportStage(): Stage {
         drawBoard();
       }
       if (crossed(TOUCH_S)) {
+        for (const z of [-2.4, 2.4])
+          info.puff(v3(TOUCH_X - 3, 0.7, RWY_Z + z), v3(-2, 0.8, 0), 1.3, 0.75, "#e3edf5", 2);
         play("screech");
         announce("슝슝 국제공항에 오신 것을 환영합니다.");
       }
       const y = plane.group.position.y - APRON;
       plane.gear.visible = y < 7;
       plane.banner.visible = y > 2;
-      plane.animate?.(t, dt, info.speed);
 
       // Jet bridge docks while the plane is at the gate.
       const docked = info.mode === "stopped" || info.mode === "closing";
@@ -1003,7 +1098,7 @@ export function airportStage(): Stage {
       for (const h of queue) {
         const { p, yaw } = holdPos(h, t);
         const g = h.model.group;
-        const k = h.from ? Math.min(1, (t - h.enterAt) / 6) : 1;
+        const k = h.from ? THREE.MathUtils.clamp((t - h.enterAt) / 3.8, 0, 1) : 1;
         if (h.from && k < 1) {
           const prev = g.position.clone();
           g.position.lerpVectors(h.from, p, smooth(k));

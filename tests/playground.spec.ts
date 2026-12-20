@@ -469,6 +469,9 @@ test("planes: paint a plane, send it and the big screen opens the airport", asyn
   await draw.goto("/draw?room=" + room);
   await expect(draw.getByLabel(PAPER)).toBeVisible();
   await draw.getByRole("button", { name: /비행기/ }).click();
+  await expect(
+    draw.getByRole("group", { name: "보낼 곳" }).getByRole("button"),
+  ).toHaveText(["✈️ 공항"]);
   // A plane has a face and decorations, but no friend kinds or hats.
   await expect(draw.getByRole("tab", { name: /모자/ })).toHaveCount(0);
   await expect(draw.getByRole("tab", { name: /친구/ })).toHaveCount(0);

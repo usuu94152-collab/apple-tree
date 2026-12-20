@@ -124,8 +124,16 @@ test("dress-up design is kept only when every field is valid", async () => {
     item: "smoke",
   };
   await new Promise((resolve) => setTimeout(resolve, 820));
+  await ask(d, "set-stage", { stage: "station" });
+  await ask(d, "stage-policy", { policy: "locked" });
+  const flight = artwork(r.roomId, { design: plane });
+  assert.equal((await ask(t, "set-stage", { stage: "airport" })).ok, false);
+  assert.match((await ask(t, "send-artwork", flight)).error, /공항/);
+  await ask(d, "stage-policy", { policy: "all" });
+  await ask(t, "set-stage", { stage: "airport" });
+  await new Promise((resolve) => setTimeout(resolve, 820));
   const jet = new Promise<any>((resolve) => d.once("artwork", resolve));
-  await ask(t, "send-artwork", artwork(r.roomId, { design: plane }));
+  assert.equal((await ask(t, "send-artwork", flight)).ok, true);
   assert.deepEqual((await jet).design, plane);
   const bad = [
     { ...good, hat: "rocket" },

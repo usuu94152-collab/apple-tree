@@ -384,7 +384,8 @@ export function World({
     const add = async (a: Artwork, restored = false) => {
       // Drawn planes are not friends: the stage flies them itself.
       if (a.design && isPlane(a.design)) {
-        if (stage.fleet?.has(a.messageId) || loading.has(a.messageId)) {
+        if (!stage.fleet || loading.has(a.messageId)) return;
+        if (stage.fleet.has(a.messageId)) {
           if (!demo) socket.emit("artwork-ready", { messageId: a.messageId });
           return;
         }
@@ -394,7 +395,8 @@ export function World({
           const img = await loadImage(a.imageData);
           if (disposed || version !== resetVersion) return;
           const design = cleanDesign(a.design);
-          if (design) stage.fleet?.add(a.messageId, design, img, restored);
+          if (!design) return;
+          stage.fleet.add(a.messageId, design, img, restored);
           if (!demo) socket.emit("artwork-ready", { messageId: a.messageId });
         } catch {
           /* No arrival confirmation if the picture cannot be decoded. */

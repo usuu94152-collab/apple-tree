@@ -56,3 +56,18 @@ test("window cameras stay below the cable and above the rocket platform", () => 
     assert.ok(target.z > eye.z && target.y < eye.y);
   }
 });
+
+test("airport camera faces the nose in reverse and hides the off-map jump", () => {
+  const shot = shots({
+    id: "airport", trackY: 0,
+    trackAt: (s) => ({ x: s, z: -18, yaw: -Math.PI / 2 }),
+  }, false);
+  const camera = new PerspectiveCamera(), target = new Vector3();
+  shot.switchRide(true);
+  shot.update(camera, target, 0, 0, 16);
+  assert.ok(target.z > camera.position.z);
+  shot.update(camera, target, 1, 280, 16);
+  const before = camera.position.clone(), look = target.clone();
+  shot.update(camera, target, 2, -460, 16);
+  assert.ok(camera.position.equals(before) && target.equals(look));
+});

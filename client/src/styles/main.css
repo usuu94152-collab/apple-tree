@@ -955,7 +955,7 @@ strong {
   background: var(--paper);
   border-radius: 999px;
   box-shadow: 0 4px 0 var(--gray-d);
-  /* Six places: keep each on one line, scroll sideways on narrow screens. */
+  /* Scroll the destinations only on narrow screens. */
   max-width: calc(100vw - 180px);
   overflow-x: auto;
   scrollbar-width: none;
@@ -1231,7 +1231,17 @@ strong {
 .stage-bar {
   max-width: calc(100vw - 470px);
 }
-@media (max-width: 1120px) {
+@media (min-width: 768px) {
+  .stage-bar {
+    width: max-content;
+    overflow: visible;
+  }
+  .stage-bar button {
+    padding-inline: clamp(4px, 4vw - 28px, 8px);
+    font-size: clamp(13px, 1.12vw, 17px);
+  }
+}
+@media (max-width: 1420px) {
   .display-brand {
     display: none;
   }

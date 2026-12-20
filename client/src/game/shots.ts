@@ -51,6 +51,21 @@ export function shots(
           target.y -= rocket ? 6 : 4;
           return;
         }
+        if (stage.id === "airport") {
+          // The nose still faces the gate during pushback. Follow the fuselage
+          // instead of sampling the path beyond a turn or the off-map jump.
+          const p = stage.trackAt(s);
+          const k = THREE.MathUtils.smoothstep(Math.abs(p.x), 77, 145);
+          const pitch = p.roll ?? 0;
+          ahead.set(Math.cos(p.yaw), Math.tan(pitch), -Math.sin(p.yaw));
+          point.set(p.x, stage.trackY + (p.y ?? 0) + 7, p.z);
+          point.addScaledVector(ahead, nose);
+          camera.position.copy(point).lerp(new THREE.Vector3(0, 70, 60), k);
+          point.addScaledVector(ahead, 20);
+          point.y -= 4;
+          target.copy(point).lerp(new THREE.Vector3(0, 0, -22), k);
+          return;
+        }
         s += nose;
         route(s, point);
         // The underground route wraps outside the cutaway. Show the platform

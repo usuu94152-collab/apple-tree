@@ -225,8 +225,10 @@ export function Draw() {
     try {
       // Planes only fly at the airport: take the big screen there first.
       if (plane && stage !== "airport") {
+        const change = await request("set-stage", { stage: "airport" });
+        if (!change.ok)
+          throw Error(change.error + " 그림은 그대로예요. 큰 화면에서 공항을 열어 주세요.");
         setStage("airport");
-        await request("set-stage", { stage: "airport" }).catch(() => {});
         // Give the big screen a moment to open the airport before the plane arrives.
         await new Promise((r) => setTimeout(r, 1500));
       }
@@ -276,7 +278,7 @@ export function Draw() {
       clearTimeout(timer.current);
       play("bell");
       setSuccess(true);
-      setFriend(true);
+      if (!plane) setFriend(true);
       setStatus(
         plane
           ? "짜잔! 공항에 도착했어요. 하늘에서 차례를 기다려요 ✈️"
@@ -316,6 +318,7 @@ export function Draw() {
     }
   }
   const locked_ = busy || !!pending.current;
+  const destinations: StageId[] = isPlane(design) ? ["airport"] : stageIds;
   // A plane has no friend-kind or hat tab: fall back to its faces.
   const shownTab: Tab =
     isPlane(design) && (tab === "kind" || tab === "hat") ? "face" : tab;
@@ -589,9 +592,13 @@ export function Draw() {
           </div>
           <div className="dest-pick" role="group" aria-label="보낼 곳">
             <span>
-              {policy === "all" ? "어디로 보낼까요?" : "🔒 보호자가 정한 장소"}
+              {isPlane(design)
+                ? policy !== "all" && stage !== "airport"
+                  ? "🔒 큰 화면에서 공항을 열어 주세요"
+                  : "비행기는 공항으로 날아가요!"
+                : policy === "all" ? "어디로 보낼까요?" : "🔒 보호자가 정한 장소"}
             </span>
-            {stageIds.map((id) => (
+            {destinations.map((id) => (
               <button
                 key={id}
                 disabled={policy !== "all" || busy}
@@ -686,7 +693,7 @@ export function Draw() {
           </div>
           <div className="draw-status">
             <p role="status">{status}</p>
-            {hasFriend && (
+            {hasFriend && !isPlane(design) && (
               <div className="remote" aria-label="방금 보낸 친구">
                 {actions.map((action) => (
                   <button
